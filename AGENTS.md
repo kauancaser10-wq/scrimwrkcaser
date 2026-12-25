@@ -1,3 +1,7 @@
+## Project rules
+
+- Scrim data lives in the browser (localStorage, key in `src/lib/scrims.ts`) and all statistics are pure functions in `src/lib/scrims.ts`, covered by `src/test/scrims.test.ts` — why: the page stays a thin view and the stored/backup format stays compatible with the original tool.
+
 <!-- LOVABLE:BEGIN -->
 > [!IMPORTANT]
 > This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
