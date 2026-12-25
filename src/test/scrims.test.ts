@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  bansStartDate,
   champStats,
   groupSeries,
   fromRow,
@@ -123,21 +122,5 @@ describe("blocks of games", () => {
     expect(blocks[0]?.games.map((g) => g.id)).toEqual(["a", "b", "c"]);
     expect([blocks[0]?.wins, blocks[0]?.losses]).toEqual([2, 1]);
     expect(blocks[1]?.games).toHaveLength(1);
-  });
-});
-
-describe("when bans started being registered", () => {
-  it("is the date of the oldest scrim with a ban, ignoring older scrims without bans", () => {
-    expect(
-      bansStartDate([
-        scrim({ date: "2026-03-10", ourBans: ["Zed"] }),
-        scrim({ date: "2026-03-05", enemyBans: ["Yasuo"] }),
-        scrim({ date: "2026-01-01" }),
-      ]),
-    ).toBe("2026-03-05");
-  });
-
-  it("is unknown while no scrim has bans", () => {
-    expect(bansStartDate([scrim({})])).toBeNull();
   });
 });

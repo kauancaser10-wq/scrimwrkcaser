@@ -24,7 +24,7 @@ import {
   STORAGE_KEY,
   DANGER_LOSSES,
   FORMATS,
-  bansStartDate,
+  TEAM_NAME,
   groupSeries,
   champStats,
   champStatus,
@@ -39,11 +39,14 @@ import {
   type Side,
 } from "@/lib/scrims";
 import {
+  BANS_SINCE_DEFAULT,
   MAX_IMAGE_BYTES,
+  bansSinceQuery,
   deleteScrims,
   insertScrims,
   removeScrimImages,
   replaceScrims,
+  saveBansSince,
   scrimImagesQuery,
   scrimsQuery,
   uploadScrimImage,
@@ -307,7 +310,15 @@ function Index() {
   );
 
   const blocks = useMemo(() => groupSeries(scrims), [scrims]);
-  const bansSince = useMemo(() => bansStartDate(scrims), [scrims]);
+  const { data: bansSince = BANS_SINCE_DEFAULT } = useQuery(bansSinceQuery);
+  const bansSinceMutation = useMutation({
+    mutationFn: saveBansSince,
+    onMutate: (next) => queryClient.setQueryData(bansSinceQuery.queryKey, next),
+    onError: () => {
+      queryClient.invalidateQueries({ queryKey: bansSinceQuery.queryKey });
+      toast.error("Não foi possível salvar o dia dos bans.");
+    },
+  });
   const imagePaths = useMemo(
     () => scrims.flatMap((s) => (s.image ? [s.image] : [])).sort(),
     [scrims],
@@ -411,6 +422,7 @@ function Index() {
             <h1 className="text-2xl font-bold">
               <span className="text-side-blue">SCRIM</span> DATABASE
             </h1>
+            <p className="text-[0.8rem] font-bold tracking-wide text-warn">{TEAM_NAME}</p>
             <small className="text-[0.8rem] text-muted-foreground">
               Picks, Bans, Aparição, Taxa de Ban e Contra-Problemas
             </small>
@@ -769,11 +781,15 @@ function Index() {
                   </tbody>
                 </table>
               </div>
-              {bansSince && (
-                <p className="mt-3 text-[0.72rem] text-muted-foreground/60">
-                  Bans registrados a partir de {brDate(bansSince)}; scrims anteriores não têm bans.
-                </p>
-              )}
+              <label className="mt-3 flex w-fit flex-wrap items-center gap-1.5 text-[0.72rem] text-muted-foreground/60">
+                Bans registrados a partir de
+                <input
+                  type="date"
+                  value={bansSince}
+                  onChange={(e) => e.target.value && bansSinceMutation.mutate(e.target.value)}
+                  className="rounded border-0 bg-transparent p-0 text-[0.72rem] text-muted-foreground/80 [color-scheme:dark] focus:outline-hidden focus:ring-1 focus:ring-ring"
+                />
+              </label>
             </>
           )}
 

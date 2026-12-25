@@ -2,6 +2,9 @@ export const STORAGE_KEY = "scrim_db_v2";
 export const DANGER_LOSSES = 3;
 
 export type Side = "Azul" | "Vermelho";
+/** The team this database belongs to. */
+export const TEAM_NAME = "FPP NOVA";
+
 export type Result = "Vitória" | "Derrota";
 export const FORMATS = ["Scrim", "MD3", "Camp"] as const;
 export type Format = (typeof FORMATS)[number];
@@ -242,14 +245,4 @@ export function groupSeries(scrims: Scrim[]): SeriesBlock[] {
   const out = [...blocks.values()];
   out.forEach((b) => b.games.sort((a, c) => a.game - c.game));
   return out;
-}
-
-/** Date of the oldest scrim that has any ban registered; null while no scrim has bans. */
-export function bansStartDate(scrims: Scrim[]): string | null {
-  let first: string | null = null;
-  for (const s of scrims) {
-    if (!isDate(s.date) || s.ourBans.length + s.enemyBans.length === 0) continue;
-    if (first === null || s.date < first) first = s.date;
-  }
-  return first;
 }

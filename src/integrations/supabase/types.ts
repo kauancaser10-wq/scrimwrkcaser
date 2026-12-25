@@ -72,6 +72,22 @@ export type Database = {
         }
         Relationships: []
       }
+      team_settings: {
+        Row: {
+          bans_since: string
+          owner_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          bans_since: string
+          owner_id?: string
+        }
+        Update: {
+          bans_since?: string
+          owner_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

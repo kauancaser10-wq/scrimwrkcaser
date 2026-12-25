@@ -87,3 +87,20 @@ export const scrimImagesQuery = (paths: string[]) =>
       return out;
     },
   });
+
+/** Day the team started registering bans, used until the account picks another one. */
+export const BANS_SINCE_DEFAULT = "2026-12-25";
+
+export const bansSinceQuery = queryOptions({
+  queryKey: ["bans-since"],
+  queryFn: async (): Promise<string> => {
+    const { data, error } = await supabase.from("team_settings").select("bans_since").maybeSingle();
+    if (error) throw error;
+    return data?.bans_since ?? BANS_SINCE_DEFAULT;
+  },
+});
+
+export async function saveBansSince(date: string): Promise<void> {
+  const { error } = await supabase.from("team_settings").upsert({ bans_since: date });
+  if (error) throw error;
+}

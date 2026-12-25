@@ -15,6 +15,13 @@
       "when": 1798174403901,
       "tag": "0001_scrim_series_and_images",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798174779316,
+      "tag": "0002_team_settings",
+      "breakpoints": true
     }
   ]
 }

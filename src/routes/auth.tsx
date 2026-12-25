@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { lovable } from "@/integrations/lovable";
 import { supabase } from "@/integrations/supabase/client";
+import { TEAM_NAME } from "@/lib/scrims";
 
 const TITLE = "Entrar — Scrim Database";
 const DESCRIPTION = "Entre na sua conta para ver e registrar suas scrims em qualquer aparelho.";
@@ -155,7 +156,7 @@ function AuthPage() {
             <span className="text-side-blue">SCRIM</span> DATABASE
           </p>
           <p className="text-[0.8rem] text-muted-foreground">
-            Suas scrims salvas na nuvem, em qualquer aparelho.
+            {TEAM_NAME} — scrims salvas na nuvem, em qualquer aparelho.
           </p>
         </div>
 
