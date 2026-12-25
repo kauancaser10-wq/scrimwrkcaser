@@ -1078,7 +1078,10 @@ export const WILD_RIFT_CHAMPIONS: WildRiftChampion[] = [
   }
 ];
 
-export const championKey = (name: string) => name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+export const championKey = (name: string) => {
+  const key = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  return key === "nunu" ? "nunuwillump" : key;
+};
 export function findChampion(name: string) { return WILD_RIFT_CHAMPIONS.find((champ) => championKey(champ.name) === championKey(name)); }
 export function filterChampions(query: string, lane: PickLane | "Todas") {
   const key = championKey(query);

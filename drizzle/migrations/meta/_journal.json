@@ -43,6 +43,27 @@
       "when": 1798175472405,
       "tag": "0005_require_approved_team_members",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798178556893,
+      "tag": "0006_team_meta_and_matchups",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798178691010,
+      "tag": "0007_moderator_invitation_codes",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798178822240,
+      "tag": "0008_session_moderator_access",
+      "breakpoints": true
     }
   ]
 }

@@ -8,6 +8,9 @@ import { toast } from "sonner";
 import { DraftPicks } from "@/components/draft-picks";
 import { TeamMenu } from "@/components/team-menu";
 import { ChampionLabel } from "@/components/champion-portrait";
+import { TeamMetaPanel, MatchupSettings } from "@/components/team-meta";
+import { ModeratorInvite } from "@/components/moderator-invite";
+import { metaQuery, matchupsQuery } from "@/lib/team-meta-cloud";
 
 import {
   AlertDialog,
@@ -67,6 +70,7 @@ const TABS = [
   { id: "champs", label: "Campeões & Aparição" },
   { id: "problems", label: "Problemas no Contra" },
   { id: "history", label: "Histórico" },
+  { id: "meta", label: "Meta & Tier List" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
@@ -75,9 +79,9 @@ const DESCRIPTION =
   "Registre scrims de LoL e Wild Rift e veja picks, bans, aparição, taxa de ban e os campeões que mais causam derrotas.";
 
 export const Route = createFileRoute("/_authenticated/")({
-  validateSearch: (search: Record<string, unknown>): { tab?: TabId } => {
+  validateSearch: (search: Record<string, unknown>): { tab?: TabId; metaQuery?: string; metaLane?: string } => {
     const tab = TABS.find((t) => t.id === search["tab"])?.id;
-    return tab && tab !== "register" ? { tab } : {};
+    return { ...(tab && tab !== "register" ? { tab } : {}), ...(typeof search["metaQuery"] === "string" && search["metaQuery"] ? { metaQuery: search["metaQuery"] } : {}), ...(typeof search["metaLane"] === "string" && search["metaLane"] ? { metaLane: search["metaLane"] } : {}) };
   },
   head: () => ({
     meta: [
@@ -89,8 +93,8 @@ export const Route = createFileRoute("/_authenticated/")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  loader: ({ context }) => {
-    context.queryClient.ensureQueryData(scrimsQuery);
+  loader: async ({ context }) => {
+    await Promise.all([context.queryClient.ensureQueryData(scrimsQuery), context.queryClient.ensureQueryData(metaQuery), context.queryClient.ensureQueryData(matchupsQuery)]);
   },
   pendingComponent: () => (
     <div className="p-8 text-center text-muted-foreground">Carregando suas scrims…</div>
@@ -229,7 +233,7 @@ function Index() {
     }
   }, []);
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: scrimsQuery.queryKey });
+  const refresh = async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: scrimsQuery.queryKey }), queryClient.invalidateQueries({ queryKey: metaQuery.queryKey })]); };
   const saveFailed = () =>
     toast.error("Não foi possível salvar. Verifique a conexão e tente de novo.");
 
@@ -492,6 +496,8 @@ function Index() {
                   Início do registro de bans
                   <input type="date" value={bansSince} onChange={(e) => e.target.value && bansSinceMutation.mutate(e.target.value)} className={fieldCls} />
                 </label>
+                <MatchupSettings />
+                <ModeratorInvite isModerator />
                 <button type="button" className={secondaryBtn} onClick={exportData}>
                   Exportar JSON
                 </button>
@@ -576,6 +582,7 @@ function Index() {
         </div>
 
         <section role="tabpanel" className="rounded-xl border border-border bg-card p-4.5">
+          {tab === "meta" && <TeamMetaPanel />}
           {tab === "register" && (
             <form onSubmit={addScrim} key={formKey}>
               <div className={gridCls}>
@@ -1050,6 +1057,7 @@ function Index() {
               </div>
             ))}
         </section>
+        {!isModerator && <ModeratorInvite isModerator={false} />}
       </div>
 
       <AlertDialog open={toDelete !== null} onOpenChange={(open) => !open && setToDelete(null)}>

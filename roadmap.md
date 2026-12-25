@@ -9,7 +9,10 @@
 - [x] Menu com conta, atalhos e configurações existentes
 - [x] Fotos de campeões, pesquisa e filtros por rota na escolha de picks
 
-## Para depois, a pedido do usuário
+## Trabalho atual
 
-- Aba Meta e Tier List do time.
-- Configurar respostas de campeões no menu e mostrar “Bom contra” / “Ruim contra” ao clicar no campeão da tier list (exemplo: respostas para Lee Sin — Poppy, Nunu, Skarner e Vi).
+- [ ] Meta e Tier List automática com regra visível e quantidade de jogos.
+- [ ] Configurar respostas no menu e mostrar “Bom contra” / “Ruim contra” nos campeões.
+- [ ] Código de convite para moderador sem substituir o login normal.
+- [ ] Confirmar se membros precisam de liberação ou se toda conta confirmada pode consultar.
+- [ ] Testar permissões, cálculos e uso no celular.

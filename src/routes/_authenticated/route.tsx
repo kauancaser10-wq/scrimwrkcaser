@@ -10,6 +10,8 @@ export const Route = createFileRoute("/_authenticated")({
   beforeLoad: async () => {
     const { data } = await supabase.auth.getUser();
     if (!data.user) throw redirect({ to: "/auth" });
+    const { error: joinError } = await supabase.rpc("enter_team_as_member");
+    if (joinError) throw joinError;
     const { data: isModerator, error } = await supabase.rpc("has_role", {
       _user_id: data.user.id,
       _role: "moderator",

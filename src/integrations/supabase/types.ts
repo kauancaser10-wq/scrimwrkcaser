@@ -14,6 +14,63 @@ export type Database = {
   }
   public: {
     Tables: {
+      champion_matchups: {
+        Row: {
+          bad_against: string[]
+          champion_key: string
+          good_against: string[]
+        }
+        ComputedFields: never
+        Insert: {
+          bad_against?: string[]
+          champion_key: string
+          good_against?: string[]
+        }
+        Update: {
+          bad_against?: string[]
+          champion_key?: string
+          good_against?: string[]
+        }
+        Relationships: []
+      }
+      moderator_invite: {
+        Row: {
+          code_hash: string
+          expires_at: string
+          singleton: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          code_hash: string
+          expires_at: string
+          singleton?: boolean
+        }
+        Update: {
+          code_hash?: string
+          expires_at?: string
+          singleton?: boolean
+        }
+        Relationships: []
+      }
+      moderator_sessions: {
+        Row: {
+          code_hash: string
+          session_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          code_hash: string
+          session_id: string
+          user_id: string
+        }
+        Update: {
+          code_hash?: string
+          session_id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       scrims: {
         Row: {
           created_at: string
@@ -115,12 +172,39 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      enter_team_as_member: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      generate_moderator_invite: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
           _user_id: string
         }
         Returns: boolean
+      }
+      redeem_moderator_invite: {
+        Args: { invite_code: string }
+        Returns: boolean
+      }
+      set_moderator_code: { Args: { new_code: string }; Returns: undefined }
+      team_meta_stats: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          champion_key: string
+          champion_name: string
+          enemy_games: number
+          enemy_losses: number
+          games_appeared: number
+          games_banned: number
+          our_picks: number
+          our_wins: number
+          total_games: number
+        }[]
       }
     }
     Enums: {
