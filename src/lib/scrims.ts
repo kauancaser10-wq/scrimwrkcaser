@@ -10,12 +10,20 @@ export const FORMATS = ["Scrim", "MD3", "Camp"] as const;
 export type Format = (typeof FORMATS)[number];
 export const PICK_LANES = ["Top", "Jungle", "Mid", "ADC", "Suporte"] as const;
 
+/** Keep punctuation variants of these champions together in picks, bans and reports. */
+export function normalizeChampionName(name: string): string {
+  const key = name.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (key === "kaisa") return "Kaisa";
+  if (key === "ksante") return "Ksante";
+  return name;
+}
+
 /** Each slot is one champion, including names with spaces, without comma separators. */
 export function parsePickSlots(slots: string[]): string[] {
   return slots.slice(0, PICK_LANES.length)
     .map((name) => name.trim())
     .filter(Boolean)
-    .map((name) => name.charAt(0).toUpperCase() + name.slice(1).toLowerCase());
+    .map((name) => normalizeChampionName(name.charAt(0).toUpperCase() + name.slice(1).toLowerCase()));
 }
 
 export interface Scrim {
@@ -57,7 +65,7 @@ export function parseList(input: string): string[] {
     .split(",")
     .map((x) => x.trim())
     .filter(Boolean)
-    .map((x) => x.charAt(0).toUpperCase() + x.slice(1).toLowerCase());
+    .map((x) => normalizeChampionName(x.charAt(0).toUpperCase() + x.slice(1).toLowerCase()));
 }
 
 export function pct(part: number, total: number): number {
@@ -100,19 +108,19 @@ export function champStats(scrims: Scrim[]): ChampStats[] {
     const appeared = new Set<string>();
     const banned = new Set<string>();
 
-    for (const c of s.ourPicks) {
+    for (const c of s.ourPicks.map(normalizeChampionName)) {
       const o = ensure(c);
       o.ourPicks++;
       if (isWin) o.ourWins++;
       appeared.add(c);
     }
-    for (const c of s.enemyPicks) {
+    for (const c of s.enemyPicks.map(normalizeChampionName)) {
       const o = ensure(c);
       o.enemyGames++;
       if (!isWin) o.enemyLosses++;
       appeared.add(c);
     }
-    for (const c of [...s.ourBans, ...s.enemyBans]) {
+    for (const c of [...s.ourBans, ...s.enemyBans].map(normalizeChampionName)) {
       ensure(c);
       banned.add(c);
       appeared.add(c);

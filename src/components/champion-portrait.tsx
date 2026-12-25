@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { findChampion } from "@/lib/wildrift-champions";
+import { normalizeChampionName } from "@/lib/scrims";
 
 export function ChampionPortrait({ name, size = 40 }: { name: string; size?: number }) {
   const champion = findChampion(name);
@@ -12,5 +13,5 @@ export function ChampionPortrait({ name, size = 40 }: { name: string; size?: num
 }
 
 export function ChampionLabel({ name }: { name: string }) {
-  return <span className="inline-flex items-center gap-2"><ChampionPortrait name={name} size={32} /><span>{name}</span></span>;
+  return <span className="inline-flex items-center gap-2"><ChampionPortrait name={name} size={32} /><span>{normalizeChampionName(name)}</span></span>;
 }

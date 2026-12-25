@@ -342,14 +342,14 @@ export const WILD_RIFT_CHAMPIONS: WildRiftChampion[] = [
     ]
   },
   {
-    "name": "K'Sante",
+    "name": "Ksante",
     "image": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/3a7df03714afd695c4558b8aba7986ec797c6efd-285x323.jpg?accountingTag=WR&fm=jpg&q=80&w=285",
     "lanes": [
       "Top"
     ]
   },
   {
-    "name": "Kai'Sa",
+    "name": "Kaisa",
     "image": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/news_live/df1ed639ce9c00d8231f73d22da704227204cf4d-285x323.jpg?accountingTag=WR&fm=jpg&q=80&w=285",
     "lanes": [
       "ADC"

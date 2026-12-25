@@ -3,7 +3,9 @@ import { filterChampions, findChampion } from "@/lib/wildrift-champions";
 
 describe("Wild Rift champion selection", () => {
   it("matches champion names without punctuation or case differences", () => {
-    expect(findChampion("kai sa")?.name).toBe("Kai'Sa");
+    expect(findChampion("kai sa")?.name).toBe("Kaisa");
+    expect(findChampion('kai"sa')?.name).toBe("Kaisa");
+    expect(findChampion('k"sante')?.name).toBe("Ksante");
     expect(filterChampions("LEE SIN", "Todas").map((c) => c.name)).toEqual(["Lee Sin"]);
   });
   it("filters by lane while allowing off-lane picks in Todas", () => {

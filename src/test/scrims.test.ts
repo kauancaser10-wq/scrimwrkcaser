@@ -38,6 +38,22 @@ const find = (scrims: Scrim[], name: string) => {
 };
 
 describe("scrims", () => {
+  it("removes quote variants of Kaisa and Ksante from typed picks and bans", () => {
+    expect(parseList(`kai"sa, kai'sa, kaisa, k"sante, k’sante, ksante`)).toEqual([
+      "Kaisa", "Kaisa", "Kaisa", "Ksante", "Ksante", "Ksante",
+    ]);
+    expect(parsePickSlots(["Kai'Sa", 'K"Sante'])).toEqual(["Kaisa", "Ksante"]);
+  });
+
+  it("combines old quoted names and new names without double-counting bans in a game", () => {
+    const stats = champStats([
+      scrim({ ourBans: ["Kai'Sa", 'K"Sante'], enemyBans: ["Kaisa", "Ksante"] }),
+      scrim({ ourPicks: ["Kaisa"], enemyPicks: ["K’Sante"], result: "Derrota" }),
+    ]);
+    expect(stats).toHaveLength(2);
+    expect(stats.find((c) => c.name === "Kaisa")).toMatchObject({ gamesBanned: 1, gamesAppeared: 2, ourPicks: 1 });
+    expect(stats.find((c) => c.name === "Ksante")).toMatchObject({ gamesBanned: 1, gamesAppeared: 2, enemyLosses: 1 });
+  });
   it("reads five lane slots without requiring commas or splitting champion names with spaces", () => {
     expect(parsePickSlots([" gwen ", "LEE SIN", "aurelion sol", "Miss Fortune", "lulu"])).toEqual([
       "Gwen", "Lee sin", "Aurelion sol", "Miss fortune", "Lulu",
