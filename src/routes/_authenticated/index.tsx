@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tansta
 import { createFileRoute, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { toast } from "sonner";
+import { DraftPicks } from "@/components/draft-picks";
 
 import {
   AlertDialog,
@@ -34,6 +35,8 @@ import {
   nemesisAlerts,
   normalizeScrims,
   parseList,
+  parsePickSlots,
+  PICK_LANES,
   pct,
   summarize,
   type Format,
@@ -125,8 +128,8 @@ const todayLocal = () => {
 const emptyGame = {
   side: "Azul" as Side,
   result: "Vitória" as Result,
-  ourPicks: "",
-  enemyPicks: "",
+  ourPicks: PICK_LANES.map(() => ""),
+  enemyPicks: PICK_LANES.map(() => ""),
   ourBans: "",
   enemyBans: "",
   notes: "",
@@ -398,7 +401,7 @@ function Index() {
         toast.error(`Confira e confirme os nicks do Jogo ${i + 1} antes de salvar.`);
         return;
       }
-      const ourPicks = parseList(g.ourPicks);
+      const ourPicks = parsePickSlots(g.ourPicks);
       if (!ourPicks.length) {
         toast.error(
           games.length > 1
@@ -415,7 +418,7 @@ function Index() {
           side: g.side,
           result: g.result,
           ourPicks,
-          enemyPicks: parseList(g.enemyPicks),
+          enemyPicks: parsePickSlots(g.enemyPicks),
           ourBans: parseList(g.ourBans),
           enemyBans: parseList(g.enemyBans),
           notes: g.notes.trim(),
@@ -633,8 +636,8 @@ function Index() {
               </div>
 
               <p className="mb-3 text-[0.78rem] text-muted-foreground">
-                Picks e bans separados por vírgula. Ex:{" "}
-                <strong>Gwen, Hecarim, Aatrox, Smolder, Lulu</strong>
+                Picks: um campeão por posição, sem vírgulas. Bans continuam opcionais e
+                separados por vírgula (ex.: Gwen, Hecarim, Lulu).
               </p>
 
               {games.map((g, i) => (
@@ -686,27 +689,8 @@ function Index() {
                       </Select>
                     </div>
                   </div>
-                  <div className={gridCls}>
-                    <label className={labelCls}>
-                      Nossos Picks
-                      <input
-                        type="text"
-                        required
-                        value={g.ourPicks}
-                        onChange={(e) => setGame(i, "ourPicks", e.target.value)}
-                        className={fieldCls}
-                      />
-                    </label>
-                    <label className={labelCls}>
-                      Picks Adversários
-                      <input
-                        type="text"
-                        value={g.enemyPicks}
-                        onChange={(e) => setGame(i, "enemyPicks", e.target.value)}
-                        className={fieldCls}
-                      />
-                    </label>
-                  </div>
+                  <DraftPicks title="Nossos Picks" values={g.ourPicks} onChange={(values) => setGame(i, "ourPicks", values)} />
+                  <DraftPicks title="Picks Adversários" values={g.enemyPicks} onChange={(values) => setGame(i, "enemyPicks", values)} />
                   <div className={gridCls}>
                     <label className={labelCls}>
                       Nossos Bans (opcional)

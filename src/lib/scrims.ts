@@ -8,6 +8,15 @@ export const TEAM_NAME = "FPP NOVA";
 export type Result = "Vitória" | "Derrota";
 export const FORMATS = ["Scrim", "MD3", "Camp"] as const;
 export type Format = (typeof FORMATS)[number];
+export const PICK_LANES = ["Top", "Jungle", "Mid", "ADC", "Suporte"] as const;
+
+/** Each slot is one champion, including names with spaces, without comma separators. */
+export function parsePickSlots(slots: string[]): string[] {
+  return slots.slice(0, PICK_LANES.length)
+    .map((name) => name.trim())
+    .filter(Boolean)
+    .map((name) => name.charAt(0).toUpperCase() + name.slice(1).toLowerCase());
+}
 
 export interface Scrim {
   /** Number in old backups, text once the scrim is stored in the account. */

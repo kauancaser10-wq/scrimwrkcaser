@@ -4,4 +4,5 @@
 - [x] Leitura dos nicks com confirmação (testes da regra passaram; leitura real depende de uma imagem)
 - [x] Login obrigatório; membros liberados só consultam e moderadores registram
 - [x] Publicação solicitada (aguardando conclusão da hospedagem)
-- [ ] Liberar conta moderadora — aguardando criação da conta kauancaser10@gmail.com
+- [x] Liberar conta moderadora kauancaser10@gmail.com
+- [x] Cinco slots de picks por posição para os dois times, sem vírgulas

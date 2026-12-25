@@ -8,6 +8,7 @@ import {
   nemesisAlerts,
   normalizeScrims,
   parseList,
+  parsePickSlots,
   summarize,
   type Scrim,
 } from "@/lib/scrims";
@@ -37,6 +38,16 @@ const find = (scrims: Scrim[], name: string) => {
 };
 
 describe("scrims", () => {
+  it("reads five lane slots without requiring commas or splitting champion names with spaces", () => {
+    expect(parsePickSlots([" gwen ", "LEE SIN", "aurelion sol", "Miss Fortune", "lulu"])).toEqual([
+      "Gwen", "Lee sin", "Aurelion sol", "Miss fortune", "Lulu",
+    ]);
+  });
+
+  it("keeps incomplete drafts valid and ignores empty slots", () => {
+    expect(parsePickSlots(["", "Lee Sin", " ", "", "Lulu"])).toEqual(["Lee sin", "Lulu"]);
+    expect(parsePickSlots(["", "", "", "", ""])).toEqual([]);
+  });
   it("splits by comma and capitalises names", () => {
     expect(parseList(" gwen, HECARIM ,, aatrox")).toEqual(["Gwen", "Hecarim", "Aatrox"]);
   });
