@@ -8,3 +8,8 @@
 - [x] Cinco slots de picks por posição para os dois times, sem vírgulas
 - [x] Menu com conta, atalhos e configurações existentes
 - [x] Fotos de campeões, pesquisa e filtros por rota na escolha de picks
+
+## Para depois, a pedido do usuário
+
+- Aba Meta e Tier List do time.
+- Configurar respostas de campeões no menu e mostrar “Bom contra” / “Ruim contra” ao clicar no campeão da tier list (exemplo: respostas para Lee Sin — Poppy, Nunu, Skarner e Vi).
