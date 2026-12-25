@@ -6,3 +6,5 @@
 - [x] Publicação solicitada (aguardando conclusão da hospedagem)
 - [x] Liberar conta moderadora kauancaser10@gmail.com
 - [x] Cinco slots de picks por posição para os dois times, sem vírgulas
+- [x] Menu com conta, atalhos e configurações existentes
+- [x] Fotos de campeões, pesquisa e filtros por rota na escolha de picks

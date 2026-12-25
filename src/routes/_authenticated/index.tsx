@@ -6,6 +6,8 @@ import { createFileRoute, useRouter, type ErrorComponentProps } from "@tanstack/
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { toast } from "sonner";
 import { DraftPicks } from "@/components/draft-picks";
+import { TeamMenu } from "@/components/team-menu";
+import { ChampionLabel } from "@/components/champion-portrait";
 
 import {
   AlertDialog,
@@ -466,7 +468,7 @@ function Index() {
   return (
     <div className="min-h-screen p-4">
       <div className="mx-auto max-w-[1160px]">
-        <header className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3.5">
+        <header className="mb-5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border pb-3.5">
           <div className="min-w-0">
             <h1 className="text-2xl font-bold">
               <span className="text-side-blue">SCRIM</span> DATABASE
@@ -476,9 +478,20 @@ function Index() {
               Picks, Bans, Aparição, Taxa de Ban e Contra-Problemas
             </small>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {isModerator && (
+          <TeamMenu
+            email={user.email ?? "Conta conectada"}
+            role={isModerator ? "Moderador" : "Membro — somente leitura"}
+            items={TABS.filter((t) => isModerator || t.id !== "register").map((t) => ({ ...t, active: tab === t.id }))}
+            onNavigate={(id) => { const selected = TABS.find((t) => t.id === id); if (selected) navigate({ to: ".", search: selected.id === "register" ? {} : { tab: selected.id } }); }}
+            onSignOut={signOut}
+          >
+            <p className="text-xs text-muted-foreground">Time: {TEAM_NAME} · Picks por posição · Bans opcionais</p>
+            {isModerator ? (
               <>
+                <label className={labelCls}>
+                  Início do registro de bans
+                  <input type="date" value={bansSince} onChange={(e) => e.target.value && bansSinceMutation.mutate(e.target.value)} className={fieldCls} />
+                </label>
                 <button type="button" className={secondaryBtn} onClick={exportData}>
                   Exportar JSON
                 </button>
@@ -498,15 +511,8 @@ function Index() {
                   onChange={importData}
                 />
               </>
-            )}
-            <button type="button" className={secondaryBtn} onClick={signOut}>
-              Sair
-            </button>
-          </div>
-          <p className="w-full truncate text-[0.8rem] text-muted-foreground">
-            Conta: <span className="text-foreground">{user.email}</span> ·{" "}
-            {isModerator ? "Moderador" : "Membro — somente leitura"}
-          </p>
+            ) : <p className="text-xs text-muted-foreground">Sua conta pode consultar as scrims. Alterações são feitas pelo moderador.</p>}
+          </TeamMenu>
         </header>
 
         {isModerator && localScrims.length > 0 && (
@@ -828,7 +834,7 @@ function Index() {
                         return (
                           <tr key={c.name} className="group">
                             <td className={tdCls}>
-                              <strong>{c.name}</strong>
+                              <strong><ChampionLabel name={c.name} /></strong>
                             </td>
                             <td className={tdCls}>{c.ourPicks}</td>
                             <td className={tdCls}>
@@ -902,7 +908,7 @@ function Index() {
                       problems.map((c) => (
                         <tr key={c.name} className="group">
                           <td className={tdCls}>
-                            <strong>{c.name}</strong>
+                            <strong><ChampionLabel name={c.name} /></strong>
                           </td>
                           <td className={tdCls}>{c.enemyGames}</td>
                           <td className={cn(tdCls, "text-side-red")}>
@@ -1083,7 +1089,7 @@ function DraftBox({ rows }: { rows: [string, string[]][] }) {
           <strong className="mb-[3px] block text-[0.76rem] uppercase text-muted-foreground">
             {label}
           </strong>
-          <span className="break-words">{list.join(", ") || "-"}</span>
+          <div className="flex flex-wrap gap-2">{list.length ? list.map((name, index) => <span key={`${name}-${index}`} className="rounded-lg border border-border bg-background px-2 py-1"><ChampionLabel name={name} /></span>) : "-"}</div>
         </div>
       ))}
     </div>
