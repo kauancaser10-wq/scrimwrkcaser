@@ -1,5 +1,7 @@
-import { Outlet, createFileRoute, redirect } from "@tanstack/react-router";
+import { Outlet, createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 
+import { useQueryClient } from "@tanstack/react-query";
+import { canReadTeam } from "@/lib/team-access";
 import { supabase } from "@/integrations/supabase/client";
 
 // The session lives in the browser, so this gate (and everything under it) renders client-side only.
@@ -13,7 +15,13 @@ export const Route = createFileRoute("/_authenticated")({
       _role: "moderator",
     });
     if (error) throw error;
+    const { data: isMember, error: memberError } = await supabase.rpc("has_role", {
+      _user_id: data.user.id,
+      _role: "member",
+    });
+    if (memberError) throw memberError;
     return {
+      isMember: isMember === true,
       isModerator: isModerator === true,
       user: { id: data.user.id, email: data.user.email ?? "" },
     };
@@ -22,5 +30,30 @@ export const Route = createFileRoute("/_authenticated")({
 });
 
 function AuthenticatedLayout() {
-  return <Outlet />;
+  const { isModerator, isMember } = Route.useRouteContext();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  if (canReadTeam(isMember, isModerator)) return <Outlet />;
+  return (
+    <main className="flex min-h-screen items-center justify-center p-4">
+      <div className="max-w-sm rounded-xl border border-border bg-card p-5 text-center">
+        <h1 className="text-lg font-bold">Aguardando liberação — FPP NOVA</h1>
+        <p className="mt-3 text-sm text-muted-foreground">
+          Sua conta foi criada. O responsável pelo time precisa liberar seu acesso como membro ou
+          moderador.
+        </p>
+        <button
+          className="mt-4 rounded-lg bg-primary px-4 py-2 text-primary-foreground"
+          onClick={async () => {
+            await queryClient.cancelQueries();
+            queryClient.clear();
+            await supabase.auth.signOut();
+            navigate({ to: "/auth", replace: true });
+          }}
+        >
+          Sair
+        </button>
+      </div>
+    </main>
+  );
 }

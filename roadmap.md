@@ -1,7 +1,7 @@
 # Roadmap
 
 - [x] Nome FPP NOVA e data dos bans na mão (25/12/2026)
-- [ ] Conferir leitura dos nicks e confirmação
-- [ ] Login obrigatório com membros somente leitura e moderador para registros
+- [x] Leitura dos nicks com confirmação (testes da regra passaram; leitura real depende de uma imagem)
+- [x] Login obrigatório; membros liberados só consultam e moderadores registram
 - [ ] Publicar
-- [ ] Liberar conta moderadora — aguardando e-mail e criação da conta
+- [ ] Liberar conta moderadora — aguardando criação da conta kauancaser10@gmail.com

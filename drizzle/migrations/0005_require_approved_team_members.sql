@@ -1,0 +1,10 @@
+ALTER POLICY "Members view team scrims" ON public.scrims USING ((select public.has_role((select auth.uid()), 'member')) OR (select public.has_role((select auth.uid()), 'moderator')));
+ALTER POLICY "Members view team settings" ON public.team_settings USING ((select public.has_role((select auth.uid()), 'member')) OR (select public.has_role((select auth.uid()), 'moderator')));
+ALTER POLICY "Members view team images" ON storage.objects USING (bucket_id = 'scrim-images' AND ((select public.has_role((select auth.uid()), 'member')) OR (select public.has_role((select auth.uid()), 'moderator'))));
+ALTER POLICY "Moderators add games" ON public.scrims WITH CHECK ((select public.has_role((select auth.uid()), 'moderator')) AND user_id = (select auth.uid()));
+ALTER POLICY "Moderators change games" ON public.scrims USING ((select public.has_role((select auth.uid()), 'moderator'))) WITH CHECK ((select public.has_role((select auth.uid()), 'moderator')));
+ALTER POLICY "Moderators delete games" ON public.scrims USING ((select public.has_role((select auth.uid()), 'moderator')));
+ALTER POLICY "Moderators upload team images" ON storage.objects WITH CHECK (bucket_id = 'scrim-images' AND (storage.foldername(name))[1] = (select auth.uid())::text AND (select public.has_role((select auth.uid()), 'moderator')));
+ALTER POLICY "Moderators remove team images" ON storage.objects USING (bucket_id = 'scrim-images' AND (select public.has_role((select auth.uid()), 'moderator')));
+ALTER POLICY "Moderators add settings" ON public.team_settings WITH CHECK ((select public.has_role((select auth.uid()), 'moderator')));
+ALTER POLICY "Moderators change settings" ON public.team_settings USING ((select public.has_role((select auth.uid()), 'moderator'))) WITH CHECK ((select public.has_role((select auth.uid()), 'moderator')));
