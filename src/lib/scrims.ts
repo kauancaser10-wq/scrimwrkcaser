@@ -3,9 +3,12 @@ export const DANGER_LOSSES = 3;
 
 export type Side = "Azul" | "Vermelho";
 export type Result = "Vitória" | "Derrota";
+export const FORMATS = ["Scrim", "MD3", "Camp"] as const;
+export type Format = (typeof FORMATS)[number];
 
 export interface Scrim {
-  id: number;
+  /** Number in old backups, text once the scrim is stored in the account. */
+  id: number | string;
   date: string;
   opponent: string;
   side: Side;
@@ -15,6 +18,14 @@ export interface Scrim {
   ourBans: string[];
   enemyBans: string[];
   notes: string;
+  /** Scrim, MD3 or Camp. */
+  format: Format;
+  /** Games registered together share this; null for a single game. */
+  seriesId: string | null;
+  /** Position of the game inside its block, starting at 1. */
+  game: number;
+  /** Where the attached image is stored in the account; null without one. */
+  image: string | null;
 }
 
 export interface ChampStats {
@@ -117,6 +128,8 @@ export function nemesisAlerts(stats: ChampStats[]): ChampStats[] {
 const strings = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 
+const asFormat = (v: unknown): Format => FORMATS.find((f) => f === v) ?? "Scrim";
+
 /** Reads a backup or stored value; returns null when it is not a list of scrims. */
 export function normalizeScrims(data: unknown): Scrim[] | null {
   if (!Array.isArray(data)) return null;
@@ -125,7 +138,7 @@ export function normalizeScrims(data: unknown): Scrim[] | null {
     if (!raw || typeof raw !== "object") return;
     const r = raw as Record<string, unknown>;
     out.push({
-      id: typeof r["id"] === "number" ? r["id"] : Date.now() + i,
+      id: typeof r["id"] === "number" || typeof r["id"] === "string" ? r["id"] : Date.now() + i,
       date: typeof r["date"] === "string" ? r["date"] : "",
       opponent: typeof r["opponent"] === "string" ? r["opponent"] : "",
       side: r["side"] === "Vermelho" ? "Vermelho" : "Azul",
@@ -135,7 +148,108 @@ export function normalizeScrims(data: unknown): Scrim[] | null {
       ourBans: strings(r["ourBans"]),
       enemyBans: strings(r["enemyBans"]),
       notes: typeof r["notes"] === "string" ? r["notes"] : "",
+      format: asFormat(r["format"]),
+      seriesId: typeof r["seriesId"] === "string" && r["seriesId"] ? r["seriesId"] : null,
+      game: typeof r["game"] === "number" && r["game"] >= 1 ? Math.floor(r["game"]) : 1,
+      image: typeof r["image"] === "string" && r["image"] ? r["image"] : null,
     });
   });
   return out;
+}
+
+/** A scrim as stored in the account. */
+export interface ScrimRow {
+  id: string;
+  played_on: string | null;
+  opponent: string;
+  side: string;
+  result: string;
+  our_picks: string[];
+  enemy_picks: string[];
+  our_bans: string[];
+  enemy_bans: string[];
+  notes: string;
+  format: string;
+  series_id: string | null;
+  game_number: number;
+  image_path: string | null;
+}
+
+const isUuid = (v: string) =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+
+const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
+
+export function toRow(s: Omit<Scrim, "id">): Omit<ScrimRow, "id"> {
+  return {
+    played_on: isDate(s.date) ? s.date : null,
+    opponent: s.opponent,
+    side: s.side,
+    result: s.result,
+    our_picks: s.ourPicks,
+    enemy_picks: s.enemyPicks,
+    our_bans: s.ourBans,
+    enemy_bans: s.enemyBans,
+    notes: s.notes,
+    format: s.format,
+    series_id: s.seriesId && isUuid(s.seriesId) ? s.seriesId : null,
+    game_number: s.game,
+    image_path: s.image,
+  };
+}
+
+export function fromRow(r: ScrimRow): Scrim {
+  return {
+    id: r.id,
+    date: r.played_on ?? "",
+    opponent: r.opponent,
+    side: r.side === "Vermelho" ? "Vermelho" : "Azul",
+    result: r.result === "Vitória" ? "Vitória" : "Derrota",
+    ourPicks: r.our_picks,
+    enemyPicks: r.enemy_picks,
+    ourBans: r.our_bans,
+    enemyBans: r.enemy_bans,
+    notes: r.notes,
+    format: asFormat(r.format),
+    seriesId: r.series_id,
+    game: r.game_number,
+    image: r.image_path,
+  };
+}
+
+export interface SeriesBlock {
+  key: string;
+  /** Games in playing order (Jogo 1, 2, 3…). */
+  games: Scrim[];
+  wins: number;
+  losses: number;
+}
+
+/** Groups games registered together into one block, keeping the history order (newest block first). */
+export function groupSeries(scrims: Scrim[]): SeriesBlock[] {
+  const blocks = new Map<string, SeriesBlock>();
+  for (const s of scrims) {
+    const key = s.seriesId ?? `single-${s.id}`;
+    let block = blocks.get(key);
+    if (!block) {
+      block = { key, games: [], wins: 0, losses: 0 };
+      blocks.set(key, block);
+    }
+    block.games.push(s);
+    if (s.result === "Vitória") block.wins++;
+    else block.losses++;
+  }
+  const out = [...blocks.values()];
+  out.forEach((b) => b.games.sort((a, c) => a.game - c.game));
+  return out;
+}
+
+/** Date of the oldest scrim that has any ban registered; null while no scrim has bans. */
+export function bansStartDate(scrims: Scrim[]): string | null {
+  let first: string | null = null;
+  for (const s of scrims) {
+    if (!isDate(s.date) || s.ourBans.length + s.enemyBans.length === 0) continue;
+    if (first === null || s.date < first) first = s.date;
+  }
+  return first;
 }

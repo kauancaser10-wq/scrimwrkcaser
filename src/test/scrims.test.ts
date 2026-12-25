@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  bansStartDate,
   champStats,
+  groupSeries,
+  fromRow,
+  toRow,
   champStatus,
   nemesisAlerts,
   normalizeScrims,
@@ -20,6 +24,10 @@ const scrim = (over: Partial<Scrim>): Scrim => ({
   ourBans: [],
   enemyBans: [],
   notes: "",
+  format: "Scrim",
+  seriesId: null,
+  game: 1,
+  image: null,
   ...over,
 });
 
@@ -44,10 +52,7 @@ describe("scrims", () => {
   });
 
   it("counts a champion once per game for appearance and ban rate", () => {
-    const list = [
-      scrim({ ourBans: ["Lulu"], enemyBans: ["Lulu"] }),
-      scrim({ ourPicks: ["Lulu"] }),
-    ];
+    const list = [scrim({ ourBans: ["Lulu"], enemyBans: ["Lulu"] }), scrim({ ourPicks: ["Lulu"] })];
     const lulu = find(list, "Lulu");
     expect(lulu.gamesAppeared).toBe(2);
     expect(lulu.gamesBanned).toBe(1);
@@ -79,5 +84,60 @@ describe("scrims", () => {
       ourPicks: ["Gwen"],
       enemyBans: [],
     });
+  });
+});
+
+describe("account storage format", () => {
+  it("keeps every field of a scrim when it is saved to the account and read back", () => {
+    const original = scrim({
+      side: "Vermelho",
+      result: "Derrota",
+      ourPicks: ["Gwen", "Lulu"],
+      enemyPicks: ["Yasuo"],
+      ourBans: ["Zed"],
+      enemyBans: ["Lee sin"],
+      notes: "early ruim",
+      format: "MD3",
+      seriesId: "0b0e6a52-7d0c-4e1c-9a53-1f2f3a4b5c6d",
+      game: 2,
+      image: "user/print.png",
+    });
+    expect(fromRow({ id: "abc", ...toRow(original) })).toEqual({ ...original, id: "abc" });
+  });
+
+  it("stores a scrim from an old backup without a valid date instead of rejecting it", () => {
+    expect(toRow(scrim({ date: "" })).played_on).toBeNull();
+    expect(fromRow({ id: "x", ...toRow(scrim({ date: "" })) }).date).toBe("");
+  });
+});
+
+describe("blocks of games", () => {
+  it("keeps the 3 games of a block together, in playing order, with the score", () => {
+    const blocks = groupSeries([
+      scrim({ id: "c", seriesId: "s1", game: 3, result: "Vitória" }),
+      scrim({ id: "b", seriesId: "s1", game: 2, result: "Derrota" }),
+      scrim({ id: "a", seriesId: "s1", game: 1, result: "Vitória" }),
+      scrim({ id: "solo" }),
+    ]);
+    expect(blocks).toHaveLength(2);
+    expect(blocks[0]?.games.map((g) => g.id)).toEqual(["a", "b", "c"]);
+    expect([blocks[0]?.wins, blocks[0]?.losses]).toEqual([2, 1]);
+    expect(blocks[1]?.games).toHaveLength(1);
+  });
+});
+
+describe("when bans started being registered", () => {
+  it("is the date of the oldest scrim with a ban, ignoring older scrims without bans", () => {
+    expect(
+      bansStartDate([
+        scrim({ date: "2026-03-10", ourBans: ["Zed"] }),
+        scrim({ date: "2026-03-05", enemyBans: ["Yasuo"] }),
+        scrim({ date: "2026-01-01" }),
+      ]),
+    ).toBe("2026-03-05");
+  });
+
+  it("is unknown while no scrim has bans", () => {
+    expect(bansStartDate([scrim({})])).toBeNull();
   });
 });

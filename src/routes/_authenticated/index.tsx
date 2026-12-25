@@ -1,0 +1,987 @@
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { createFileRoute, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { toast } from "sonner";
+
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  STORAGE_KEY,
+  DANGER_LOSSES,
+  FORMATS,
+  bansStartDate,
+  groupSeries,
+  champStats,
+  champStatus,
+  nemesisAlerts,
+  normalizeScrims,
+  parseList,
+  pct,
+  summarize,
+  type Format,
+  type Result,
+  type Scrim,
+  type Side,
+} from "@/lib/scrims";
+import {
+  MAX_IMAGE_BYTES,
+  deleteScrims,
+  insertScrims,
+  removeScrimImages,
+  replaceScrims,
+  scrimImagesQuery,
+  scrimsQuery,
+  uploadScrimImage,
+} from "@/lib/scrims-cloud";
+import { supabase } from "@/integrations/supabase/client";
+import { cn } from "@/lib/utils";
+
+const TABS = [
+  { id: "register", label: "+ Registrar Scrim" },
+  { id: "champs", label: "Campeões & Aparição" },
+  { id: "problems", label: "Problemas no Contra" },
+  { id: "history", label: "Histórico" },
+] as const;
+type TabId = (typeof TABS)[number]["id"];
+
+const TITLE = "Scrim Database — LoL / Wild Rift";
+const DESCRIPTION =
+  "Registre scrims de LoL e Wild Rift e veja picks, bans, aparição, taxa de ban e os campeões que mais causam derrotas.";
+
+export const Route = createFileRoute("/_authenticated/")({
+  validateSearch: (search: Record<string, unknown>): { tab?: TabId } => {
+    const tab = TABS.find((t) => t.id === search["tab"])?.id;
+    return tab && tab !== "register" ? { tab } : {};
+  },
+  head: () => ({
+    meta: [
+      { title: TITLE },
+      { name: "description", content: DESCRIPTION },
+      { property: "og:title", content: TITLE },
+      { property: "og:description", content: DESCRIPTION },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  loader: ({ context }) => {
+    context.queryClient.ensureQueryData(scrimsQuery);
+  },
+  pendingComponent: () => (
+    <div className="p-8 text-center text-muted-foreground">Carregando suas scrims…</div>
+  ),
+  errorComponent: LoadError,
+  notFoundComponent: () => (
+    <div className="p-8 text-center text-muted-foreground">Página não encontrada.</div>
+  ),
+  component: Index,
+});
+
+function LoadError({ reset }: ErrorComponentProps) {
+  const router = useRouter();
+  return (
+    <div className="p-8 text-center">
+      <p className="text-muted-foreground">Não foi possível carregar suas scrims.</p>
+      <button
+        type="button"
+        className={cn(secondaryBtn, "mt-4")}
+        onClick={() => {
+          router.invalidate();
+          reset();
+        }}
+      >
+        Tentar de novo
+      </button>
+    </div>
+  );
+}
+
+const todayLocal = () => {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
+
+const emptyGame = {
+  side: "Azul" as Side,
+  result: "Vitória" as Result,
+  ourPicks: "",
+  enemyPicks: "",
+  ourBans: "",
+  enemyBans: "",
+  notes: "",
+  file: null as File | null,
+};
+type GameForm = typeof emptyGame;
+
+const FORMAT_LABELS: Record<Format, string> = {
+  Scrim: "Scrim",
+  MD3: "MD3 (melhor de 3)",
+  Camp: "Camp",
+};
+const DEFAULT_GAMES: Record<Format, number> = { Scrim: 1, MD3: 3, Camp: 3 };
+const MAX_GAMES = 5;
+
+const brDate = (iso: string) => {
+  const [y, m, d] = iso.split("-");
+  return y && m && d ? `${d}/${m}/${y}` : iso;
+};
+
+const fieldCls =
+  "w-full rounded-lg border border-border bg-background px-3 py-2.5 text-[0.92rem] text-foreground placeholder:text-muted-foreground/60 focus:outline-hidden focus:ring-1 focus:ring-ring";
+const labelCls = "flex flex-col gap-1.5 text-[0.84rem] text-muted-foreground";
+const gridCls = "mb-3 grid grid-cols-[repeat(auto-fit,minmax(210px,1fr))] gap-3";
+const secondaryBtn =
+  "cursor-pointer rounded-lg border border-border bg-card px-3.5 py-2 text-[0.86rem] font-semibold text-foreground transition-colors hover:bg-card-hover";
+const thCls =
+  "border-b border-border p-[11px] text-left text-[0.76rem] font-bold uppercase text-muted-foreground";
+const tdCls = "border-b border-border p-[11px] text-left text-[0.88rem] group-hover:bg-card-hover";
+
+const badgeTones = {
+  win: "bg-win/15 text-win",
+  loss: "bg-loss/15 text-loss",
+  blue: "bg-side-blue/15 text-side-blue",
+  red: "bg-side-red/15 text-side-red",
+  warn: "bg-warn/20 text-warn",
+};
+
+function Badge({ tone, children }: { tone: keyof typeof badgeTones; children: React.ReactNode }) {
+  return (
+    <span
+      className={cn(
+        "inline-block rounded-md px-[7px] py-0.5 text-xs font-bold whitespace-nowrap",
+        badgeTones[tone],
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+function StatCard({ label, value, tone }: { label: string; value: string; tone?: string }) {
+  return (
+    <div className="rounded-xl border border-border bg-card p-3.5">
+      <div className="text-[0.78rem] uppercase text-muted-foreground">{label}</div>
+      <div className={cn("mt-1 text-[1.7rem] font-bold leading-tight", tone)}>{value}</div>
+    </div>
+  );
+}
+
+function Index() {
+  const { tab = "register" } = Route.useSearch();
+  const navigate = Route.useNavigate();
+
+  const { user } = Route.useRouteContext();
+  const queryClient = useQueryClient();
+  const { data: scrims } = useSuspenseQuery(scrimsQuery);
+  const [opponent, setOpponent] = useState("");
+  const [format, setFormat] = useState<Format>("Scrim");
+  const [games, setGames] = useState<GameForm[]>([emptyGame]);
+  // Bumped after a save so file pickers start empty again.
+  const [formKey, setFormKey] = useState(0);
+  const [date, setDate] = useState(todayLocal);
+  const [query, setQuery] = useState("");
+  const [toDelete, setToDelete] = useState<Scrim | null>(null);
+  // Scrims registered on this device before accounts existed, waiting to be sent to the account.
+  const [localScrims, setLocalScrims] = useState<Scrim[]>([]);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    try {
+      const stored = normalizeScrims(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]"));
+      if (stored?.length) setLocalScrims(stored);
+    } catch {
+      // Unreadable leftovers are ignored; the account data is the source of truth.
+    }
+  }, []);
+
+  const refresh = () => queryClient.invalidateQueries({ queryKey: scrimsQuery.queryKey });
+  const saveFailed = () =>
+    toast.error("Não foi possível salvar. Verifique a conexão e tente de novo.");
+
+  const addMutation = useMutation({
+    mutationFn: async (list: { scrim: Omit<Scrim, "id">; file: File | null }[]) => {
+      const uploaded: string[] = [];
+      try {
+        const ready: Omit<Scrim, "id">[] = [];
+        for (const { scrim, file } of list) {
+          const image = file ? await uploadScrimImage(user.id, file) : null;
+          if (image) uploaded.push(image);
+          ready.push({ ...scrim, image });
+        }
+        await insertScrims(ready);
+      } catch (err) {
+        await removeScrimImages(uploaded).catch(() => undefined);
+        throw err;
+      }
+    },
+    onSuccess: async (_d, list) => {
+      await refresh();
+      setOpponent("");
+      setGames(Array.from({ length: games.length }, () => emptyGame));
+      setFormKey((k) => k + 1);
+      setDate(todayLocal());
+      toast.success(list.length > 1 ? `Bloco salvo! ${list.length} jogos.` : "Scrim salva!");
+    },
+    onError: saveFailed,
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (s: Scrim) => {
+      await deleteScrims([String(s.id)]);
+      if (s.image) await removeScrimImages([s.image]).catch(() => undefined);
+    },
+    onSuccess: refresh,
+    onError: () => toast.error("Não foi possível excluir. Tente de novo."),
+  });
+
+  const importMutation = useMutation({
+    mutationFn: async (list: Scrim[]) => {
+      await replaceScrims(
+        list,
+        scrims.map((s) => String(s.id)),
+      );
+      // Images of the replaced scrims that the backup no longer points to.
+      const kept = new Set(list.map((s) => s.image));
+      const unused = scrims.flatMap((s) => (s.image && !kept.has(s.image) ? [s.image] : []));
+      await removeScrimImages(unused).catch(() => undefined);
+    },
+    onSuccess: async (_d, list) => {
+      await refresh();
+      toast.success(`Backup importado! ${list.length} scrim(s).`);
+    },
+    onError: async () => {
+      await refresh();
+      toast.error("Não foi possível importar o backup. Tente de novo.");
+    },
+  });
+
+  const uploadLocalMutation = useMutation({
+    mutationFn: () => insertScrims(localScrims),
+    onSuccess: async () => {
+      localStorage.removeItem(STORAGE_KEY);
+      const n = localScrims.length;
+      setLocalScrims([]);
+      await refresh();
+      toast.success(`${n} scrim(s) enviadas para a sua conta.`);
+    },
+    onError: saveFailed,
+  });
+
+  async function signOut() {
+    await queryClient.cancelQueries();
+    queryClient.clear();
+    await supabase.auth.signOut();
+    navigate({ to: "/auth", replace: true });
+  }
+
+  const summary = useMemo(() => summarize(scrims), [scrims]);
+  const stats = useMemo(() => champStats(scrims), [scrims]);
+  const alerts = useMemo(() => nemesisAlerts(stats), [stats]);
+  const total = summary.total;
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return stats
+      .filter((c) => c.name.toLowerCase().includes(q))
+      .sort((a, b) => b.gamesAppeared - a.gamesAppeared);
+  }, [stats, query]);
+
+  const problems = useMemo(
+    () => stats.filter((c) => c.enemyGames > 0).sort((a, b) => b.enemyLosses - a.enemyLosses),
+    [stats],
+  );
+
+  const blocks = useMemo(() => groupSeries(scrims), [scrims]);
+  const bansSince = useMemo(() => bansStartDate(scrims), [scrims]);
+  const imagePaths = useMemo(
+    () => scrims.flatMap((s) => (s.image ? [s.image] : [])).sort(),
+    [scrims],
+  );
+  const { data: imageUrls } = useQuery({
+    ...scrimImagesQuery(imagePaths),
+    enabled: tab === "history" && imagePaths.length > 0,
+  });
+
+  const setGame = <K extends keyof GameForm>(index: number, key: K, value: GameForm[K]) =>
+    setGames((list) => list.map((g, i) => (i === index ? { ...g, [key]: value } : g)));
+
+  const setGameCount = (n: number) =>
+    setGames((list) => Array.from({ length: n }, (_, i) => list[i] ?? emptyGame));
+
+  function changeFormat(next: Format) {
+    setFormat(next);
+    setGameCount(DEFAULT_GAMES[next]);
+  }
+
+  function pickFile(index: number, file: File | null, input: HTMLInputElement) {
+    if (file && file.size > MAX_IMAGE_BYTES) {
+      toast.error("Imagem muito grande. O limite é 10 MB.");
+      input.value = "";
+      return;
+    }
+    setGame(index, "file", file);
+  }
+
+  function addScrim(e: FormEvent) {
+    e.preventDefault();
+    const seriesId = games.length > 1 ? crypto.randomUUID() : null;
+    const list: { scrim: Omit<Scrim, "id">; file: File | null }[] = [];
+    for (const [i, g] of games.entries()) {
+      const ourPicks = parseList(g.ourPicks);
+      if (!ourPicks.length) {
+        toast.error(
+          games.length > 1
+            ? `Informe pelo menos um pick nosso no Jogo ${i + 1}.`
+            : "Informe pelo menos um pick nosso.",
+        );
+        return;
+      }
+      list.push({
+        file: g.file,
+        scrim: {
+          date,
+          opponent: opponent.trim(),
+          side: g.side,
+          result: g.result,
+          ourPicks,
+          enemyPicks: parseList(g.enemyPicks),
+          ourBans: parseList(g.ourBans),
+          enemyBans: parseList(g.enemyBans),
+          notes: g.notes.trim(),
+          format,
+          seriesId,
+          game: i + 1,
+          image: null,
+        },
+      });
+    }
+    addMutation.mutate(list);
+  }
+
+  function exportData() {
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(scrims, null, 2)], { type: "application/json" }),
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "scrims_backup.json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function importData(ev: ChangeEvent<HTMLInputElement>) {
+    const file = ev.target.files?.[0];
+    ev.target.value = "";
+    if (!file) return;
+    let data: Scrim[] | null = null;
+    try {
+      data = normalizeScrims(JSON.parse(await file.text()));
+    } catch {
+      data = null;
+    }
+    if (!data) {
+      toast.error("JSON inválido.");
+      return;
+    }
+    importMutation.mutate(data);
+  }
+
+  return (
+    <div className="min-h-screen p-4">
+      <div className="mx-auto max-w-[1160px]">
+        <header className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3.5">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-bold">
+              <span className="text-side-blue">SCRIM</span> DATABASE
+            </h1>
+            <small className="text-[0.8rem] text-muted-foreground">
+              Picks, Bans, Aparição, Taxa de Ban e Contra-Problemas
+            </small>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={secondaryBtn} onClick={exportData}>
+              Exportar JSON
+            </button>
+            <button type="button" className={secondaryBtn} onClick={() => fileRef.current?.click()}>
+              Importar JSON
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              aria-label="Arquivo de backup"
+              onChange={importData}
+            />
+            <button type="button" className={secondaryBtn} onClick={signOut}>
+              Sair
+            </button>
+          </div>
+          <p className="w-full truncate text-[0.8rem] text-muted-foreground">
+            Conta: <span className="text-foreground">{user.email}</span>
+          </p>
+        </header>
+
+        {localScrims.length > 0 && (
+          <div className="mb-4.5 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-border bg-card px-4 py-3 text-[0.9rem]">
+            <span>
+              Há <strong>{localScrims.length} scrim(s)</strong> salvas só neste aparelho. Quer
+              enviá-las para a sua conta?
+            </span>
+            <button
+              type="button"
+              disabled={uploadLocalMutation.isPending}
+              onClick={() => uploadLocalMutation.mutate()}
+              className="cursor-pointer rounded-lg bg-primary px-3.5 py-2 text-[0.86rem] font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-60"
+            >
+              {uploadLocalMutation.isPending ? "Enviando…" : "Enviar para a conta"}
+            </button>
+          </div>
+        )}
+
+        {alerts.length > 0 && (
+          <div
+            role="alert"
+            className="mb-4.5 rounded-[10px] border border-warn/45 bg-warn/10 px-4 py-3 text-[0.9rem] text-warn-foreground"
+          >
+            ⚠️ <strong>Alerta de Contra:</strong>{" "}
+            {alerts.map((a) => `${a.name} (${a.enemyLosses} derrotas contra)`).join(" • ")}
+          </div>
+        )}
+
+        <div className="mb-5 grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-3">
+          <StatCard label="Scrims" value={String(total)} />
+          <StatCard label="Win Rate Geral" value={`${summary.winRate}%`} tone="text-win" />
+          <StatCard label="WR Azul" value={`${summary.blueWinRate}%`} tone="text-side-blue" />
+          <StatCard label="WR Vermelho" value={`${summary.redWinRate}%`} tone="text-side-red" />
+        </div>
+
+        <div role="tablist" className="mb-4 flex flex-wrap gap-2 border-b border-border pb-2.5">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              onClick={() =>
+                navigate({
+                  to: ".",
+                  search: t.id === "register" ? {} : { tab: t.id },
+                  replace: true,
+                })
+              }
+              className={cn(
+                "cursor-pointer rounded-lg border px-3.5 py-2 text-[0.86rem] font-semibold transition-colors",
+                tab === t.id
+                  ? "border-border bg-card text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        <section role="tabpanel" className="rounded-xl border border-border bg-card p-4.5">
+          {tab === "register" && (
+            <form onSubmit={addScrim} key={formKey}>
+              <div className={gridCls}>
+                <label className={labelCls}>
+                  Data
+                  <input
+                    type="date"
+                    required
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                    className={cn(fieldCls, "[color-scheme:dark]")}
+                  />
+                </label>
+                <label className={labelCls}>
+                  Adversário
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ex: Team Alpha"
+                    value={opponent}
+                    onChange={(e) => setOpponent(e.target.value)}
+                    className={fieldCls}
+                  />
+                </label>
+                <div className={labelCls}>
+                  <span id="format-label">Tipo</span>
+                  <Select value={format} onValueChange={(v) => changeFormat(v as Format)}>
+                    <SelectTrigger
+                      aria-labelledby="format-label"
+                      className={cn(fieldCls, "h-auto shadow-none")}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {FORMATS.map((f) => (
+                        <SelectItem key={f} value={f}>
+                          {FORMAT_LABELS[f]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className={labelCls}>
+                  <span id="count-label">Jogos no bloco</span>
+                  <Select
+                    value={String(games.length)}
+                    onValueChange={(v) => setGameCount(Number(v))}
+                  >
+                    <SelectTrigger
+                      aria-labelledby="count-label"
+                      className={cn(fieldCls, "h-auto shadow-none")}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Array.from({ length: MAX_GAMES }, (_, i) => i + 1).map((n) => (
+                        <SelectItem key={n} value={String(n)}>
+                          {n === 1 ? "1 jogo" : `${n} jogos`}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <p className="mb-3 text-[0.78rem] text-muted-foreground">
+                Picks e bans separados por vírgula. Ex:{" "}
+                <strong>Gwen, Hecarim, Aatrox, Smolder, Lulu</strong>
+              </p>
+
+              {games.map((g, i) => (
+                <fieldset
+                  key={i}
+                  className={cn(
+                    "mb-3.5 min-w-0",
+                    games.length > 1 &&
+                      "rounded-[10px] border border-border bg-background/60 p-3.5",
+                  )}
+                >
+                  {games.length > 1 && (
+                    <legend className="px-1.5 text-[0.8rem] font-bold uppercase text-side-blue">
+                      Jogo {i + 1}
+                    </legend>
+                  )}
+                  <div className={gridCls}>
+                    <div className={labelCls}>
+                      <span id={`side-label-${i}`}>Lado</span>
+                      <Select value={g.side} onValueChange={(v) => setGame(i, "side", v as Side)}>
+                        <SelectTrigger
+                          aria-labelledby={`side-label-${i}`}
+                          className={cn(fieldCls, "h-auto shadow-none")}
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Azul">Azul</SelectItem>
+                          <SelectItem value="Vermelho">Vermelho</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className={labelCls}>
+                      <span id={`result-label-${i}`}>Resultado</span>
+                      <Select
+                        value={g.result}
+                        onValueChange={(v) => setGame(i, "result", v as Result)}
+                      >
+                        <SelectTrigger
+                          aria-labelledby={`result-label-${i}`}
+                          className={cn(fieldCls, "h-auto shadow-none")}
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Vitória">Vitória</SelectItem>
+                          <SelectItem value="Derrota">Derrota</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                  <div className={gridCls}>
+                    <label className={labelCls}>
+                      Nossos Picks
+                      <input
+                        type="text"
+                        required
+                        value={g.ourPicks}
+                        onChange={(e) => setGame(i, "ourPicks", e.target.value)}
+                        className={fieldCls}
+                      />
+                    </label>
+                    <label className={labelCls}>
+                      Picks Adversários
+                      <input
+                        type="text"
+                        value={g.enemyPicks}
+                        onChange={(e) => setGame(i, "enemyPicks", e.target.value)}
+                        className={fieldCls}
+                      />
+                    </label>
+                  </div>
+                  <div className={gridCls}>
+                    <label className={labelCls}>
+                      Nossos Bans (opcional)
+                      <input
+                        type="text"
+                        value={g.ourBans}
+                        onChange={(e) => setGame(i, "ourBans", e.target.value)}
+                        className={fieldCls}
+                      />
+                    </label>
+                    <label className={labelCls}>
+                      Bans Adversários (opcional)
+                      <input
+                        type="text"
+                        value={g.enemyBans}
+                        onChange={(e) => setGame(i, "enemyBans", e.target.value)}
+                        className={fieldCls}
+                      />
+                    </label>
+                  </div>
+                  <div className={cn(gridCls, "mb-0")}>
+                    <label className={labelCls}>
+                      Observações
+                      <textarea
+                        rows={2}
+                        value={g.notes}
+                        onChange={(e) => setGame(i, "notes", e.target.value)}
+                        className={fieldCls}
+                      />
+                    </label>
+                    <label className={labelCls}>
+                      Imagem da scrim (opcional)
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => pickFile(i, e.target.files?.[0] ?? null, e.target)}
+                        className={cn(
+                          fieldCls,
+                          "text-[0.84rem] file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-card-hover file:px-2.5 file:py-1 file:text-[0.8rem] file:font-semibold file:text-foreground",
+                        )}
+                      />
+                    </label>
+                  </div>
+                </fieldset>
+              ))}
+
+              <button
+                type="submit"
+                disabled={addMutation.isPending}
+                className="cursor-pointer rounded-lg bg-primary px-3.5 py-2.5 text-[0.86rem] font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
+              >
+                {addMutation.isPending
+                  ? "Salvando…"
+                  : games.length > 1
+                    ? `Salvar bloco (${games.length} jogos)`
+                    : "Salvar Scrim"}
+              </button>
+            </form>
+          )}
+
+          {tab === "champs" && (
+            <>
+              <input
+                type="text"
+                placeholder="Buscar campeão..."
+                aria-label="Buscar campeão"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className={cn(fieldCls, "mb-3 max-w-[320px]")}
+              />
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[760px] border-collapse">
+                  <thead>
+                    <tr>
+                      {[
+                        "Campeão",
+                        "Nossos Picks",
+                        "WR Nosso",
+                        "Aparição (P+B %)",
+                        "Taxa de Ban %",
+                        "Derrotas Contra",
+                        "Status",
+                      ].map((h) => (
+                        <th key={h} className={thCls}>
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtered.length ? (
+                      filtered.map((c) => {
+                        const status = champStatus(c, total);
+                        return (
+                          <tr key={c.name} className="group">
+                            <td className={tdCls}>
+                              <strong>{c.name}</strong>
+                            </td>
+                            <td className={tdCls}>{c.ourPicks}</td>
+                            <td className={tdCls}>
+                              {c.ourPicks ? `${pct(c.ourWins, c.ourPicks)}%` : "-"}
+                            </td>
+                            <td className={tdCls}>{pct(c.gamesAppeared, total)}%</td>
+                            <td className={tdCls}>{pct(c.gamesBanned, total)}%</td>
+                            <td className={cn(tdCls, status === "danger" && "text-warn")}>
+                              {c.enemyLosses}
+                            </td>
+                            <td className={tdCls}>
+                              {status === "danger" ? (
+                                <Badge tone="warn">PERIGO ({c.enemyLosses}D)</Badge>
+                              ) : status === "priority-ban" ? (
+                                <Badge tone="red">BAN PRIORITÁRIO</Badge>
+                              ) : (
+                                <Badge tone="blue">NORMAL</Badge>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    ) : (
+                      <tr>
+                        <td colSpan={7} className="px-3 py-7 text-center text-muted-foreground">
+                          {stats.length ? "Nenhum campeão encontrado." : "Sem dados ainda."}
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              {bansSince && (
+                <p className="mt-3 text-[0.72rem] text-muted-foreground/60">
+                  Bans registrados a partir de {brDate(bansSince)}; scrims anteriores não têm bans.
+                </p>
+              )}
+            </>
+          )}
+
+          {tab === "problems" && (
+            <>
+              <p className="mb-3 text-[0.78rem] text-muted-foreground">
+                Campeões inimigos que mais causaram derrotas (destaque automático a partir de{" "}
+                <strong>{DANGER_LOSSES} derrotas</strong>).
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[760px] border-collapse">
+                  <thead>
+                    <tr>
+                      {[
+                        "Campeão Inimigo",
+                        "Jogos Contra",
+                        "Derrotas Contra",
+                        "Win Rate Contra",
+                        "Prioridade",
+                      ].map((h) => (
+                        <th key={h} className={thCls}>
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {problems.length ? (
+                      problems.map((c) => (
+                        <tr key={c.name} className="group">
+                          <td className={tdCls}>
+                            <strong>{c.name}</strong>
+                          </td>
+                          <td className={tdCls}>{c.enemyGames}</td>
+                          <td className={cn(tdCls, "text-side-red")}>
+                            <strong>{c.enemyLosses}</strong>
+                          </td>
+                          <td className={tdCls}>
+                            {pct(c.enemyGames - c.enemyLosses, c.enemyGames)}%
+                          </td>
+                          <td className={tdCls}>
+                            {c.enemyLosses >= DANGER_LOSSES ? (
+                              <Badge tone="warn">ALTA — CONSIDERAR BAN</Badge>
+                            ) : (
+                              <Badge tone="blue">MONITORAR</Badge>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={5} className="px-3 py-7 text-center text-muted-foreground">
+                          Nenhum campeão inimigo registrado ainda.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+
+          {tab === "history" &&
+            (blocks.length ? (
+              blocks.map((b) => {
+                const first = b.games[0];
+                if (!first) return null;
+                const isBlock = b.games.length > 1 || first.seriesId !== null;
+                return (
+                  <article
+                    key={b.key}
+                    className="mb-3 rounded-[10px] border border-border bg-background p-3.5 last:mb-0"
+                  >
+                    {isBlock && (
+                      <div className="mb-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                        <strong className="break-words">vs {first.opponent}</strong>
+                        <span className="text-[0.84rem] text-muted-foreground">
+                          {brDate(first.date)}
+                        </span>
+                        <Badge tone="warn">
+                          {first.format === "Scrim" ? "BLOCO" : first.format}
+                        </Badge>
+                        <Badge tone={b.wins >= b.losses ? "win" : "loss"}>
+                          {b.wins} × {b.losses}
+                        </Badge>
+                      </div>
+                    )}
+                    {b.games.map((s) => (
+                      <div
+                        key={s.id}
+                        className={cn(isBlock && "mt-3 border-t border-dashed border-border pt-3")}
+                      >
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+                            {isBlock ? (
+                              <strong className="text-[0.8rem] uppercase text-side-blue">
+                                Jogo {s.game}
+                              </strong>
+                            ) : (
+                              <>
+                                <strong className="break-words">vs {s.opponent}</strong>
+                                <span className="text-[0.84rem] text-muted-foreground">
+                                  {brDate(s.date)}
+                                </span>
+                                {s.format !== "Scrim" && <Badge tone="warn">{s.format}</Badge>}
+                              </>
+                            )}
+                            <Badge tone={s.side === "Azul" ? "blue" : "red"}>{s.side}</Badge>
+                            <Badge tone={s.result === "Vitória" ? "win" : "loss"}>{s.result}</Badge>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setToDelete(s)}
+                            className="shrink-0 cursor-pointer rounded-lg border border-side-red/35 bg-side-red/15 px-2.5 py-1 text-[0.8rem] font-semibold text-side-red transition-colors hover:bg-side-red/25"
+                          >
+                            Excluir
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 gap-2.5 text-[0.86rem] sm:grid-cols-2">
+                          <DraftBox
+                            rows={[
+                              ["Nossos Picks", s.ourPicks],
+                              ["Nossos Bans", s.ourBans],
+                            ]}
+                          />
+                          <DraftBox
+                            rows={[
+                              ["Picks Inimigos", s.enemyPicks],
+                              ["Bans Inimigos", s.enemyBans],
+                            ]}
+                          />
+                        </div>
+                        {s.notes && (
+                          <p className="mt-2 text-[0.84rem] break-words text-muted-foreground">
+                            Obs: {s.notes}
+                          </p>
+                        )}
+                        {s.image &&
+                          (imageUrls?.[s.image] ? (
+                            <a
+                              href={imageUrls[s.image]}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="mt-2.5 block"
+                            >
+                              <img
+                                src={imageUrls[s.image]}
+                                alt={`Imagem da scrim contra ${s.opponent}${isBlock ? `, jogo ${s.game}` : ""}`}
+                                loading="lazy"
+                                className="max-h-72 w-full rounded-lg border border-border bg-card object-contain"
+                              />
+                            </a>
+                          ) : (
+                            <div className="mt-2.5 h-40 rounded-lg border border-border bg-card" />
+                          ))}
+                      </div>
+                    ))}
+                  </article>
+                );
+              })
+            ) : (
+              <div className="px-3 py-7 text-center text-muted-foreground">
+                Nenhuma scrim registrada.
+              </div>
+            ))}
+        </section>
+      </div>
+
+      <AlertDialog open={toDelete !== null} onOpenChange={(open) => !open && setToDelete(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir esta scrim?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {toDelete
+                ? `vs ${toDelete.opponent} — ${brDate(toDelete.date)}${toDelete.seriesId ? `, jogo ${toDelete.game}` : ""}. `
+                : ""}
+              Esta ação não pode ser desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => {
+                if (toDelete) deleteMutation.mutate(toDelete);
+                setToDelete(null);
+              }}
+            >
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
+function DraftBox({ rows }: { rows: [string, string[]][] }) {
+  return (
+    <div className="rounded-lg border border-border bg-card p-2.5">
+      {rows.map(([label, list], i) => (
+        <div key={label} className={i > 0 ? "mt-1.5" : undefined}>
+          <strong className="mb-[3px] block text-[0.76rem] uppercase text-muted-foreground">
+            {label}
+          </strong>
+          <span className="break-words">{list.join(", ") || "-"}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
