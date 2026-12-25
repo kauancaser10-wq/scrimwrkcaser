@@ -22,6 +22,20 @@
       "when": 1798174779316,
       "tag": "0002_team_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798175294161,
+      "tag": "0003_scrim_player_nicks",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798175358671,
+      "tag": "0004_fpp_nova_member_and_moderator",
+      "breakpoints": true
     }
   ]
 }

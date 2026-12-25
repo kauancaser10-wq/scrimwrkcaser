@@ -1,0 +1,1 @@
+ALTER TABLE public.scrims ADD COLUMN player_nicks text[] NOT NULL DEFAULT '{}';

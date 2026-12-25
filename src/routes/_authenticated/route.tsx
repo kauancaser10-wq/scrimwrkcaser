@@ -8,7 +8,15 @@ export const Route = createFileRoute("/_authenticated")({
   beforeLoad: async () => {
     const { data } = await supabase.auth.getUser();
     if (!data.user) throw redirect({ to: "/auth" });
-    return { user: { id: data.user.id, email: data.user.email ?? "" } };
+    const { data: isModerator, error } = await supabase.rpc("has_role", {
+      _user_id: data.user.id,
+      _role: "moderator",
+    });
+    if (error) throw error;
+    return {
+      isModerator: isModerator === true,
+      user: { id: data.user.id, email: data.user.email ?? "" },
+    };
   },
   component: AuthenticatedLayout,
 });

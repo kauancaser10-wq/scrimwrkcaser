@@ -1,7 +1,7 @@
 ## Project rules
 
-- Scrims are stored per account in the Lovable Cloud `scrims` table (owner-only RLS) and read/written from the browser through `src/lib/scrims-cloud.ts`; all statistics and the row/backup mapping are pure functions in `src/lib/scrims.ts`, covered by `src/test/scrims.test.ts` — why: the page stays a thin view and JSON backups stay compatible with the original tool.
-- The whole app sits behind sign-in: pages live under `src/routes/_authenticated/` (there is no public `src/routes/index.tsx`); `/auth` and `/reset-password` are the only public pages — why: every scrim belongs to an account.
+- Scrims belong to the FPP NOVA team in the Lovable Cloud `scrims` table (authenticated members read; only protected `user_roles` moderators write) and read/written from the browser through `src/lib/scrims-cloud.ts`; all statistics and the row/backup mapping are pure functions in `src/lib/scrims.ts`, covered by `src/test/scrims.test.ts` — why: the page stays a thin view and JSON backups stay compatible with the original tool.
+- The whole app sits behind sign-in: pages live under `src/routes/_authenticated/` (there is no public `src/routes/index.tsx`); `/auth` and `/reset-password` are the only public pages — why: team scrims require sign-in.
 
 <!-- LOVABLE:BEGIN -->
 > [!IMPORTANT]

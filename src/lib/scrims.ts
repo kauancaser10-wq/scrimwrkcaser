@@ -29,6 +29,7 @@ export interface Scrim {
   game: number;
   /** Where the attached image is stored in the account; null without one. */
   image: string | null;
+  playerNicks?: string[];
 }
 
 export interface ChampStats {
@@ -151,6 +152,7 @@ export function normalizeScrims(data: unknown): Scrim[] | null {
       ourBans: strings(r["ourBans"]),
       enemyBans: strings(r["enemyBans"]),
       notes: typeof r["notes"] === "string" ? r["notes"] : "",
+      ...(Array.isArray(r["playerNicks"]) ? { playerNicks: strings(r["playerNicks"]) } : {}),
       format: asFormat(r["format"]),
       seriesId: typeof r["seriesId"] === "string" && r["seriesId"] ? r["seriesId"] : null,
       game: typeof r["game"] === "number" && r["game"] >= 1 ? Math.floor(r["game"]) : 1,
@@ -176,6 +178,7 @@ export interface ScrimRow {
   series_id: string | null;
   game_number: number;
   image_path: string | null;
+  player_nicks: string[];
 }
 
 const isUuid = (v: string) =>
@@ -198,6 +201,7 @@ export function toRow(s: Omit<Scrim, "id">): Omit<ScrimRow, "id"> {
     series_id: s.seriesId && isUuid(s.seriesId) ? s.seriesId : null,
     game_number: s.game,
     image_path: s.image,
+    player_nicks: s.playerNicks ?? [],
   };
 }
 
@@ -217,6 +221,7 @@ export function fromRow(r: ScrimRow): Scrim {
     seriesId: r.series_id,
     game: r.game_number,
     image: r.image_path,
+    ...(r.player_nicks.length ? { playerNicks: r.player_nicks } : {}),
   };
 }
 

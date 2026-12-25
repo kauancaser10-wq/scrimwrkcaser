@@ -1,3 +1,6 @@
+import { useServerFn } from "@tanstack/react-start";
+import { readPlayerNicks } from "@/lib/player-nicks.functions";
+import { parseNicks, canSaveNicks } from "@/lib/player-nicks";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
@@ -128,6 +131,8 @@ const emptyGame = {
   enemyBans: "",
   notes: "",
   file: null as File | null,
+  nicks: "",
+  reviewed: true,
 };
 type GameForm = typeof emptyGame;
 
@@ -185,10 +190,15 @@ function StatCard({ label, value, tone }: { label: string; value: string; tone?:
 }
 
 function Index() {
-  const { tab = "register" } = Route.useSearch();
+  const { tab: requestedTab } = Route.useSearch();
   const navigate = Route.useNavigate();
 
-  const { user } = Route.useRouteContext();
+  const { user, isModerator } = Route.useRouteContext();
+  const tab = isModerator
+    ? (requestedTab ?? "register")
+    : requestedTab && requestedTab !== "register"
+      ? requestedTab
+      : "history";
   const queryClient = useQueryClient();
   const { data: scrims } = useSuspenseQuery(scrimsQuery);
   const [opponent, setOpponent] = useState("");
@@ -196,6 +206,8 @@ function Index() {
   const [games, setGames] = useState<GameForm[]>([emptyGame]);
   // Bumped after a save so file pickers start empty again.
   const [formKey, setFormKey] = useState(0);
+  const readNicks = useServerFn(readPlayerNicks);
+  const [readingGame, setReadingGame] = useState<number | null>(null);
   const [date, setDate] = useState(todayLocal);
   const [query, setQuery] = useState("");
   const [toDelete, setToDelete] = useState<Scrim | null>(null);
@@ -345,7 +357,36 @@ function Index() {
       input.value = "";
       return;
     }
-    setGame(index, "file", file);
+    setGames((list) =>
+      list.map((g, i) => (i === index ? { ...g, file, nicks: "", reviewed: !file } : g)),
+    );
+  }
+
+  async function readImage(index: number, file: File) {
+    if (readingGame !== null) return;
+    setReadingGame(index);
+    try {
+      const image = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () =>
+          typeof reader.result === "string" ? resolve(reader.result) : reject();
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const result = await readNicks({ data: { image } });
+      setGames((list) =>
+        list.map((g, i) =>
+          i === index && g.file === file
+            ? { ...g, nicks: result.nicks.join(", "), reviewed: false }
+            : g,
+        ),
+      );
+      if (result.error) toast.error(result.error);
+    } catch {
+      toast.error("Não foi possível ler a imagem. Preencha os nicks à mão.");
+    } finally {
+      setReadingGame(null);
+    }
   }
 
   function addScrim(e: FormEvent) {
@@ -353,6 +394,10 @@ function Index() {
     const seriesId = games.length > 1 ? crypto.randomUUID() : null;
     const list: { scrim: Omit<Scrim, "id">; file: File | null }[] = [];
     for (const [i, g] of games.entries()) {
+      if (!canSaveNicks(readingGame !== null, g.reviewed)) {
+        toast.error(`Confira e confirme os nicks do Jogo ${i + 1} antes de salvar.`);
+        return;
+      }
       const ourPicks = parseList(g.ourPicks);
       if (!ourPicks.length) {
         toast.error(
@@ -378,6 +423,7 @@ function Index() {
           seriesId,
           game: i + 1,
           image: null,
+          playerNicks: parseNicks(g.nicks),
         },
       });
     }
@@ -428,30 +474,39 @@ function Index() {
             </small>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={secondaryBtn} onClick={exportData}>
-              Exportar JSON
-            </button>
-            <button type="button" className={secondaryBtn} onClick={() => fileRef.current?.click()}>
-              Importar JSON
-            </button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".json,application/json"
-              className="hidden"
-              aria-label="Arquivo de backup"
-              onChange={importData}
-            />
+            {isModerator && (
+              <>
+                <button type="button" className={secondaryBtn} onClick={exportData}>
+                  Exportar JSON
+                </button>
+                <button
+                  type="button"
+                  className={secondaryBtn}
+                  onClick={() => fileRef.current?.click()}
+                >
+                  Importar JSON
+                </button>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept=".json,application/json"
+                  className="hidden"
+                  aria-label="Arquivo de backup"
+                  onChange={importData}
+                />
+              </>
+            )}
             <button type="button" className={secondaryBtn} onClick={signOut}>
               Sair
             </button>
           </div>
           <p className="w-full truncate text-[0.8rem] text-muted-foreground">
-            Conta: <span className="text-foreground">{user.email}</span>
+            Conta: <span className="text-foreground">{user.email}</span> ·{" "}
+            {isModerator ? "Moderador" : "Membro — somente leitura"}
           </p>
         </header>
 
-        {localScrims.length > 0 && (
+        {isModerator && localScrims.length > 0 && (
           <div className="mb-4.5 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-border bg-card px-4 py-3 text-[0.9rem]">
             <span>
               Há <strong>{localScrims.length} scrim(s)</strong> salvas só neste aparelho. Quer
@@ -486,7 +541,7 @@ function Index() {
         </div>
 
         <div role="tablist" className="mb-4 flex flex-wrap gap-2 border-b border-border pb-2.5">
-          {TABS.map((t) => (
+          {TABS.filter((t) => isModerator || t.id !== "register").map((t) => (
             <button
               key={t.id}
               type="button"
@@ -695,6 +750,47 @@ function Index() {
                       />
                     </label>
                   </div>
+                  {g.file && (
+                    <div className="mt-3 rounded-lg border border-border bg-card p-3">
+                      <button
+                        type="button"
+                        disabled={readingGame !== null}
+                        className={secondaryBtn}
+                        onClick={() => g.file && readImage(i, g.file)}
+                      >
+                        {readingGame === i ? "Lendo nicks…" : "Tentar ler nicks da imagem"}
+                      </button>
+                      <p className="my-2 text-xs text-muted-foreground">
+                        Confira os nomes antes de registrar. Você também pode preencher à mão ou
+                        deixar vazio. A leitura usa IA e consome créditos.
+                      </p>
+                      <label className={labelCls}>
+                        Nicks dos jogadores
+                        <input
+                          className={fieldCls}
+                          value={g.nicks}
+                          placeholder="Nicks separados por vírgula"
+                          onChange={(e) =>
+                            setGames((list) =>
+                              list.map((item, j) =>
+                                j === i
+                                  ? { ...item, nicks: e.target.value, reviewed: false }
+                                  : item,
+                              ),
+                            )
+                          }
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        disabled={readingGame !== null}
+                        className={cn(secondaryBtn, "mt-2")}
+                        onClick={() => setGame(i, "reviewed", true)}
+                      >
+                        {g.reviewed ? "Nicks confirmados" : "Confirmar estes nicks"}
+                      </button>
+                    </div>
+                  )}
                 </fieldset>
               ))}
 
@@ -785,6 +881,7 @@ function Index() {
                 Bans registrados a partir de
                 <input
                   type="date"
+                  disabled={!isModerator}
                   value={bansSince}
                   onChange={(e) => e.target.value && bansSinceMutation.mutate(e.target.value)}
                   className="rounded border-0 bg-transparent p-0 text-[0.72rem] text-muted-foreground/80 [color-scheme:dark] focus:outline-hidden focus:ring-1 focus:ring-ring"
@@ -900,13 +997,15 @@ function Index() {
                             <Badge tone={s.side === "Azul" ? "blue" : "red"}>{s.side}</Badge>
                             <Badge tone={s.result === "Vitória" ? "win" : "loss"}>{s.result}</Badge>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => setToDelete(s)}
-                            className="shrink-0 cursor-pointer rounded-lg border border-side-red/35 bg-side-red/15 px-2.5 py-1 text-[0.8rem] font-semibold text-side-red transition-colors hover:bg-side-red/25"
-                          >
-                            Excluir
-                          </button>
+                          {isModerator && (
+                            <button
+                              type="button"
+                              onClick={() => setToDelete(s)}
+                              className="shrink-0 cursor-pointer rounded-lg border border-side-red/35 bg-side-red/15 px-2.5 py-1 text-[0.8rem] font-semibold text-side-red transition-colors hover:bg-side-red/25"
+                            >
+                              Excluir
+                            </button>
+                          )}
                         </div>
                         <div className="grid grid-cols-1 gap-2.5 text-[0.86rem] sm:grid-cols-2">
                           <DraftBox
@@ -922,6 +1021,11 @@ function Index() {
                             ]}
                           />
                         </div>
+                        {!!s.playerNicks?.length && (
+                          <p className="mt-2 text-[0.84rem] text-muted-foreground">
+                            Jogadores: {s.playerNicks.join(", ")}
+                          </p>
+                        )}
                         {s.notes && (
                           <p className="mt-2 text-[0.84rem] break-words text-muted-foreground">
                             Obs: {s.notes}
