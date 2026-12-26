@@ -14,5 +14,6 @@
 - [ ] Meta e Tier List automática com regra visível e quantidade de jogos.
 - [ ] Configurar respostas no menu e mostrar “Bom contra” / “Ruim contra” nos campeões.
 - [ ] Código de convite para moderador sem substituir o login normal.
-- [ ] Confirmar se membros precisam de liberação ou se toda conta confirmada pode consultar.
+- [x] Novas contas precisam de aprovação antes de ver as scrims.
+- [ ] Adicionar aprovação de membros nas configurações.
 - [ ] Testar permissões, cálculos e uso no celular.

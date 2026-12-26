@@ -1,4 +1,5 @@
-import { Outlet, createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { Outlet, createFileRoute, redirect, useNavigate, useRouter } from "@tanstack/react-router";
+import { useState } from "react";
 
 import { useQueryClient } from "@tanstack/react-query";
 import { canReadTeam } from "@/lib/team-access";
@@ -35,15 +36,19 @@ function AuthenticatedLayout() {
   const { isModerator, isMember } = Route.useRouteContext();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const router = useRouter();
+  const [checking, setChecking] = useState(false);
+  const [checkFailed, setCheckFailed] = useState(false);
   if (canReadTeam(isMember, isModerator)) return <Outlet />;
   return (
     <main className="flex min-h-screen items-center justify-center p-4">
       <div className="max-w-sm rounded-xl border border-border bg-card p-5 text-center">
         <h1 className="text-lg font-bold">Aguardando liberação — FPP NOVA</h1>
         <p className="mt-3 text-sm text-muted-foreground">
-          Sua conta foi criada. O responsável pelo time precisa liberar seu acesso como membro ou
-          moderador.
+          Seu pedido foi enviado. O moderador precisa aprovar sua entrada antes de você ver as scrims.
         </p>
+        <button type="button" disabled={checking} className="mt-4 rounded-lg border border-border px-4 py-2 text-sm disabled:opacity-50" onClick={async () => { setChecking(true); setCheckFailed(false); try { await router.invalidate(); } catch { setCheckFailed(true); } finally { setChecking(false); } }}>{checking ? "Conferindo…" : "Atualizar acesso"}</button>
+        {checkFailed && <p role="alert" className="mt-2 text-sm text-loss">Não foi possível conferir. Tente novamente.</p>}
         <button
           className="mt-4 rounded-lg bg-primary px-4 py-2 text-primary-foreground"
           onClick={async () => {

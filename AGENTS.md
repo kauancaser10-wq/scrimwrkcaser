@@ -3,7 +3,7 @@
 - Scrims belong to the FPP NOVA team in the Lovable Cloud `scrims` table (authenticated members read; only protected `user_roles` moderators write) and read/written from the browser through `src/lib/scrims-cloud.ts`; all statistics and the row/backup mapping are pure functions in `src/lib/scrims.ts`, covered by `src/test/scrims.test.ts` — why: the page stays a thin view and JSON backups stay compatible with the original tool.
 - The whole app sits behind sign-in: pages live under `src/routes/_authenticated/` (there is no public `src/routes/index.tsx`); `/auth` and `/reset-password` are the only public pages — why: team scrims require sign-in.
 - Meta uses the security-invoker `team_meta_stats` aggregate and pure tier rules in `src/lib/team-meta.ts`; matchup writes use protected Cloud tables — why: rankings cover every readable scrim without bypassing team access.
-- Signed-in accounts join as read-only members; permanent moderators live in `user_roles`, while code access is bound to the verified auth session and current code hash — why: invite redemption must not grant a permanent moderator role or survive code rotation.
+- Signed-in accounts request admission and only moderator approval grants membership; permanent moderators live in `user_roles`, while code access for approved members is bound to the verified auth session and current code hash — why: neither signup nor an invite may bypass admission, and invite redemption must not grant a permanent moderator role or survive code rotation.
 
 <!-- LOVABLE:BEGIN -->
 > [!IMPORTANT]

@@ -132,6 +132,28 @@ export type Database = {
         }
         Relationships: []
       }
+      team_access_requests: {
+        Row: {
+          approved_at: string | null
+          email: string
+          requested_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string | null
+          email: string
+          requested_at?: string
+          user_id: string
+        }
+        Update: {
+          approved_at?: string | null
+          email?: string
+          requested_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       team_settings: {
         Row: {
           bans_since: string
@@ -172,6 +194,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      approve_team_member: {
+        Args: { request_user_id: string }
+        Returns: boolean
+      }
       enter_team_as_member: {
         Args: Record<PropertyKey, never>
         Returns: undefined

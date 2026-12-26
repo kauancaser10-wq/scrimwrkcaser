@@ -10,6 +10,7 @@ import { TeamMenu } from "@/components/team-menu";
 import { ChampionLabel } from "@/components/champion-portrait";
 import { TeamMetaPanel, MatchupSettings } from "@/components/team-meta";
 import { ModeratorInvite } from "@/components/moderator-invite";
+import { MemberApprovals } from "@/components/member-approvals";
 import { metaQuery, matchupsQuery } from "@/lib/team-meta-cloud";
 
 import {
@@ -497,6 +498,7 @@ function Index() {
                   <input type="date" value={bansSince} onChange={(e) => e.target.value && bansSinceMutation.mutate(e.target.value)} className={fieldCls} />
                 </label>
                 <MatchupSettings />
+                <MemberApprovals />
                 <ModeratorInvite isModerator />
                 <button type="button" className={secondaryBtn} onClick={exportData}>
                   Exportar JSON
