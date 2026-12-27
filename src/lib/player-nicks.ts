@@ -4,7 +4,7 @@ export function parseNicks(text: string): string[] {
     .split(/[,\n]/)
     .map((n) => n.trim())
     .filter(Boolean)
-    .slice(0, 10);
+    .slice(0, 5);
 }
 
 export function canSaveNicks(reading: boolean, reviewed: boolean): boolean {

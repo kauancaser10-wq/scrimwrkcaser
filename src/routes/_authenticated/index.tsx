@@ -1,5 +1,6 @@
 import { useServerFn } from "@tanstack/react-start";
-import { readPlayerNicks } from "@/lib/player-nicks.functions";
+import { readPlayerNicks, readScrimDraft } from "@/lib/player-nicks.functions";
+import { canApplyPhotoReading } from "@/lib/scrim-photo";
 import { parseNicks, canSaveNicks } from "@/lib/player-nicks";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
@@ -143,6 +144,8 @@ const emptyGame = {
   file: null as File | null,
   nicks: "",
   reviewed: true,
+  revision: 0,
+  warnings: [] as string[],
 };
 type GameForm = typeof emptyGame;
 
@@ -217,6 +220,7 @@ function Index() {
   // Bumped after a save so file pickers start empty again.
   const [formKey, setFormKey] = useState(0);
   const readNicks = useServerFn(readPlayerNicks);
+  const readDraft = useServerFn(readScrimDraft);
   const [readingGame, setReadingGame] = useState<number | null>(null);
   const [date, setDate] = useState(todayLocal);
   const [query, setQuery] = useState("");
@@ -351,7 +355,11 @@ function Index() {
   });
 
   const setGame = <K extends keyof GameForm>(index: number, key: K, value: GameForm[K]) =>
-    setGames((list) => list.map((g, i) => (i === index ? { ...g, [key]: value } : g)));
+    setGames((list) => list.map((g, i) => {
+      if (i !== index) return g;
+      if (key === "reviewed") return { ...g, [key]:value };
+      return { ...g, [key]:value, revision:g.revision+1, ...(g.file ? { reviewed:false } : {}), ...(key === "side" && g.file ? { nicks:"", warnings:["O lado mudou. Leia a foto novamente ou confira todos os campos antes de confirmar."] } : {}) };
+    }));
 
   const setGameCount = (n: number) =>
     setGames((list) => Array.from({ length: n }, (_, i) => list[i] ?? emptyGame));
@@ -362,18 +370,25 @@ function Index() {
   }
 
   function pickFile(index: number, file: File | null, input: HTMLInputElement) {
+    if (file && !["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      toast.error("Use uma imagem PNG, JPG ou WebP para ler o draft.");
+      input.value = "";
+      return;
+    }
     if (file && file.size > MAX_IMAGE_BYTES) {
       toast.error("Imagem muito grande. O limite é 10 MB.");
       input.value = "";
       return;
     }
     setGames((list) =>
-      list.map((g, i) => (i === index ? { ...g, file, nicks: "", reviewed: !file } : g)),
+      list.map((g, i) => (i === index ? { ...g, file, nicks: "", reviewed: !file, revision:g.revision+1, warnings:[] } : g)),
     );
   }
 
-  async function readImage(index: number, file: File) {
+  async function readImage(index: number, file: File, mode: "draft" | "nicks") {
     if (readingGame !== null) return;
+    const source = games[index];
+    if (!source) return;
     setReadingGame(index);
     try {
       const image = await new Promise<string>((resolve, reject) => {
@@ -383,17 +398,20 @@ function Index() {
         reader.onerror = reject;
         reader.readAsDataURL(file);
       });
-      const result = await readNicks({ data: { image } });
+      const result = mode === "draft" ? await readDraft({ data:{image,side:source.side} }) : await readNicks({ data:{image,side:source.side} });
+      if (result.error) { toast.error(result.error); return; }
       setGames((list) =>
         list.map((g, i) =>
-          i === index && g.file === file
-            ? { ...g, nicks: result.nicks.join(", "), reviewed: false }
+          i === index && g.file === file && canApplyPhotoReading(source,g)
+            ? "draft" in result && result.draft
+              ? { ...g, ourPicks:result.draft.ourPicks, enemyPicks:result.draft.enemyPicks, ourBans:result.draft.ourBans.join(", "), enemyBans:result.draft.enemyBans.join(", "), nicks:result.draft.nicks.join(", "), warnings:result.draft.warnings, reviewed:false, revision:g.revision+1 }
+              : "nicks" in result ? { ...g, nicks:result.nicks.join(", "), warnings:result.warnings, reviewed:false, revision:g.revision+1 } : g
             : g,
         ),
       );
-      if (result.error) toast.error(result.error);
+      toast.info("Leitura concluída. Confira e confirme o draft e os nicks antes de salvar. Se você mudou os campos durante a leitura, eles foram preservados.");
     } catch {
-      toast.error("Não foi possível ler a imagem. Preencha os nicks à mão.");
+      toast.error("Não foi possível ler a imagem. Você pode preencher o draft e os nicks à mão.");
     } finally {
       setReadingGame(null);
     }
@@ -405,7 +423,7 @@ function Index() {
     const list: { scrim: Omit<Scrim, "id">; file: File | null }[] = [];
     for (const [i, g] of games.entries()) {
       if (!canSaveNicks(readingGame !== null, g.reviewed)) {
-        toast.error(`Confira e confirme os nicks do Jogo ${i + 1} antes de salvar.`);
+        toast.error(`Confira e confirme o draft e os nicks da FPP do Jogo ${i + 1} antes de salvar.`);
         return;
       }
       const ourPicks = parsePickSlots(g.ourPicks);
@@ -740,7 +758,7 @@ function Index() {
                       Imagem da scrim (opcional)
                       <input
                         type="file"
-                        accept="image/*"
+                        accept="image/png,image/jpeg,image/webp"
                         onChange={(e) => pickFile(i, e.target.files?.[0] ?? null, e.target)}
                         className={cn(
                           fieldCls,
@@ -755,16 +773,17 @@ function Index() {
                         type="button"
                         disabled={readingGame !== null}
                         className={secondaryBtn}
-                        onClick={() => g.file && readImage(i, g.file)}
+                        onClick={() => g.file && readImage(i, g.file, "draft")}
                       >
-                        {readingGame === i ? "Lendo nicks…" : "Tentar ler nicks da imagem"}
+                        {readingGame === i ? "Lendo imagem…" : "Preencher draft pela foto"}
                       </button>
+                      <button type="button" disabled={readingGame !== null} className={cn(secondaryBtn,"mt-2 ml-2")} onClick={() => g.file && readImage(i,g.file,"nicks")}>Ler só nicks da FPP</button>
                       <p className="my-2 text-xs text-muted-foreground">
-                        Confira os nomes antes de registrar. Você também pode preencher à mão ou
-                        deixar vazio. A leitura usa IA e consome créditos.
+                        Selecione o lado da FPP ({g.side}) antes de ler. A foto preenche os picks, bans e apenas os nicks desse lado, sem salvar nada. Confira os campos acima, corrija o que precisar e confirme. Campos ilegíveis ficam vazios. A leitura usa IA e consome créditos.
                       </p>
+                      {g.warnings.length > 0 && <ul className="mb-3 grid gap-1 text-xs text-warn">{g.warnings.map((warning,index) => <li key={index}>{warning}</li>)}</ul>}
                       <label className={labelCls}>
-                        Nicks dos jogadores
+                        Nicks da FPP NOVA
                         <input
                           className={fieldCls}
                           value={g.nicks}
@@ -773,7 +792,7 @@ function Index() {
                             setGames((list) =>
                               list.map((item, j) =>
                                 j === i
-                                  ? { ...item, nicks: e.target.value, reviewed: false }
+                                  ? { ...item, nicks: e.target.value, reviewed: false, revision:item.revision+1 }
                                   : item,
                               ),
                             )
@@ -786,7 +805,7 @@ function Index() {
                         className={cn(secondaryBtn, "mt-2")}
                         onClick={() => setGame(i, "reviewed", true)}
                       >
-                        {g.reviewed ? "Nicks confirmados" : "Confirmar estes nicks"}
+                        {g.reviewed ? "Draft e nicks confirmados" : "Confirmar draft e nicks da FPP"}
                       </button>
                     </div>
                   )}

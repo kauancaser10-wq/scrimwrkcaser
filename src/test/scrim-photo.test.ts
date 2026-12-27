@@ -1,0 +1,37 @@
+import { expect,it } from "vitest";
+import { mapPhotoDraft,canApplyPhotoReading,photoInputSchema } from "@/lib/scrim-photo";
+const photo = {
+ blue:{picks:["Gwen","Lee Sin",null,'Kai"Sa',"Lulu"],bans:["Yone"],nicks:["FPP Caser10","FPP Nova",null]},
+ red:{picks:["Garen","Vi","Ahri","Jinx","Thresh"],bans:["Ksante"],nicks:["Enemy One","Enemy Two"]},
+ warnings:[],
+};
+it("keeps only FPP's chosen blue-side nicknames",()=>{
+ const result=mapPhotoDraft(photo,"Azul");
+ expect(result.nicks).toEqual(["FPP Caser10","FPP Nova"]);
+ expect(result.ourPicks).toEqual(["Gwen","Lee Sin","","Kaisa","Lulu"]);
+ expect(result.enemyBans).toEqual(["Ksante"]);
+});
+it("uses red as FPP when red is selected, without retaining blue nicknames",()=>{
+ const result=mapPhotoDraft(photo,"Vermelho");
+ expect(result.nicks).toEqual(["Enemy One","Enemy Two"]);
+ expect(result.ourPicks).toEqual(["Garen","Vi","Ahri","Jinx","Thresh"]);
+ expect(result.ourBans).toEqual(["Ksante"]);
+});
+it("leaves unknown picks in their original slot and never shifts lanes",()=>{
+ const result=mapPhotoDraft({...photo,blue:{...photo.blue,picks:["inventado",null,"Ahri",null,"Lulu"]}},"Azul");
+ expect(result.ourPicks).toEqual(["","","Ahri","","Lulu"]);
+ expect(result.warnings).toHaveLength(1);
+});
+it("discards readings if the side or form changed during inference",()=>{
+ expect(canApplyPhotoReading({side:"Azul",revision:1},{side:"Azul",revision:1})).toBe(true);
+ expect(canApplyPhotoReading({side:"Azul",revision:1},{side:"Vermelho",revision:1})).toBe(false);
+ expect(canApplyPhotoReading({side:"Azul",revision:1},{side:"Azul",revision:2})).toBe(false);
+});
+it("requires a valid image and a selected team side",()=>{
+ expect(photoInputSchema.safeParse({image:"data:image/png;base64,YQ==",side:"Azul"}).success).toBe(true);
+ expect(photoInputSchema.safeParse({image:"https://example.org/file",side:"Azul"}).success).toBe(false);
+ expect(photoInputSchema.safeParse({image:"data:image/png;base64,YQ=="}).success).toBe(false);
+});
+it("does not allow more than five players to be saved from one side",()=>{
+ expect(()=>mapPhotoDraft({...photo,blue:{...photo.blue,nicks:Array(6).fill("FPP")}},"Azul")).toThrow();
+});
