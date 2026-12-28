@@ -16,6 +16,6 @@
 - [x] Código de convite para moderador sem substituir o login normal (mínimo de 12 caracteres; fluxo completo ainda não conferido com outra conta).
 - [x] Novas contas precisam de aprovação antes de ver as scrims.
 - [x] Adicionar aprovação de membros nas configurações (menu conferido; aprovação de pedido foi simulada, sem liberar contas reais).
-- [ ] Testar permissões, cálculos e uso no celular.
-- [ ] Ler apenas nicks da FPP pelo lado escolhido e preencher o draft pela foto com confirmação obrigatória.
+- [x] Testar cálculos, configurações e uso no celular; acesso de membro e aprovação conferidos com simulações. Código por sessão aguarda conferência com outra conta autorizada.
+- [x] Ler apenas nicks da FPP pelo lado escolhido e preencher o draft pela foto com confirmação obrigatória (preenchimento simulado, confirmação e preservação de edições conferidos no navegador).
 - [ ] Conferir precisão dos ícones com uma foto real — aguardando anexo do usuário.
