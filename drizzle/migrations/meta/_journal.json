@@ -78,6 +78,20 @@
       "when": 1798245019187,
       "tag": "0010_limit_member_request_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798527916654,
+      "tag": "0011_scrim_player_kda",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798528096827,
+      "tag": "0012_profiles_and_player_rankings",
+      "breakpoints": true
     }
   ]
 }

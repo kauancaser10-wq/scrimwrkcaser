@@ -1,0 +1,16 @@
+CREATE TABLE public.profiles (user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE, nick text NOT NULL UNIQUE CHECK (nick = lower(nick) AND nick ~ '^[a-z0-9][a-z0-9_.-]{2,31}$'));
+GRANT SELECT, UPDATE ON public.profiles TO authenticated;
+GRANT ALL ON public.profiles TO service_role;
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Read own nick" ON public.profiles FOR SELECT TO authenticated USING (user_id = (SELECT auth.uid()));
+CREATE POLICY "Edit own nick" ON public.profiles FOR UPDATE TO authenticated USING (user_id = (SELECT auth.uid())) WITH CHECK (user_id = (SELECT auth.uid()));
+CREATE FUNCTION public.create_account_profile() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$ BEGIN INSERT INTO public.profiles(user_id,nick) VALUES (NEW.id,'jogador_' || replace(NEW.id::text,'-','')::varchar(24)) ON CONFLICT (user_id) DO NOTHING; RETURN NEW; END $$;
+REVOKE ALL ON FUNCTION public.create_account_profile() FROM PUBLIC, anon, authenticated;
+CREATE TRIGGER create_account_profile AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION public.create_account_profile();
+INSERT INTO public.profiles(user_id,nick) SELECT id,CASE WHEN id='3077ad26-7e24-4d24-91f8-a3f2b5bc9eb3'::uuid THEN 'kcaser10' ELSE 'jogador_' || replace(id::text,'-','')::varchar(24) END FROM auth.users;
+CREATE FUNCTION public.list_team_people(page_offset integer DEFAULT 0) RETURNS TABLE(user_id uuid,nick text,requested_at timestamptz,approved boolean) LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$ BEGIN IF NOT public.has_role(auth.uid(),'moderator') THEN RAISE EXCEPTION 'Moderator required' USING ERRCODE='42501'; END IF; RETURN QUERY SELECT p.user_id,p.nick,r.requested_at,EXISTS(SELECT 1 FROM public.user_roles u WHERE u.user_id=p.user_id AND u.role IN ('member','moderator')) FROM public.profiles p LEFT JOIN public.team_access_requests r ON r.user_id=p.user_id ORDER BY p.nick,p.user_id OFFSET greatest(0,page_offset) LIMIT 100; END $$;
+REVOKE ALL ON FUNCTION public.list_team_people(integer) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.list_team_people(integer) TO authenticated;
+CREATE FUNCTION public.team_player_rankings() RETURNS TABLE(nick text,games bigint,wins bigint,kills numeric,deaths numeric,assists numeric,kda numeric) LANGUAGE sql STABLE SECURITY INVOKER SET search_path = public AS $$ WITH scores AS (SELECT lower(btrim(p->>'nick')) AS key, p->>'nick' AS nick,s.result, (p->>'kills')::numeric AS kills,(p->>'deaths')::numeric AS deaths,(p->>'assists')::numeric AS assists FROM public.scrims s CROSS JOIN LATERAL jsonb_array_elements(s.player_stats) p WHERE jsonb_typeof(p->'kills')='number' AND jsonb_typeof(p->'deaths')='number' AND jsonb_typeof(p->'assists')='number' AND nullif(btrim(p->>'nick'),'') IS NOT NULL), totals AS (SELECT key,min(nick) AS nick,count(*) AS games,count(*) FILTER(WHERE result='Vitória') AS wins,sum(kills) AS kills,sum(deaths) AS deaths,sum(assists) AS assists FROM scores GROUP BY key) SELECT nick,games,wins,kills,deaths,assists,round((kills+assists)/greatest(1,deaths),2) AS kda FROM totals ORDER BY (kills+assists)/greatest(1,deaths) DESC,games DESC,key $$;
+REVOKE ALL ON FUNCTION public.team_player_rankings() FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.team_player_rankings() TO authenticated;

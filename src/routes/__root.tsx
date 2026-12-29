@@ -14,6 +14,7 @@ import appCss from "../styles.css?url";
 import { Toaster } from "../components/ui/sonner";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { supabase } from "../integrations/supabase/client";
+import { shouldRefreshIdentity } from "../lib/auth-events";
 
 function NotFoundComponent() {
   return (
@@ -134,12 +135,22 @@ function RootComponent() {
 
   // The only auth listener in the app: refresh routes and cached data when the account changes.
   useEffect(() => {
-    const { data } = supabase.auth.onAuthStateChange((event) => {
-      if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
-      router.invalidate();
-      if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
+    let identity: string | null = null;
+    let active = true;
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      const next = session?.user.id ?? null;
+      const refresh = shouldRefreshIdentity(event, identity, next);
+      identity = next;
+      if (!refresh) return;
+      // Exit the auth callback before requesting another session (the SDK holds a lock here).
+      setTimeout(() => {
+        if (!active) return;
+        if (event === "SIGNED_OUT") queryClient.clear();
+        void router.invalidate();
+        if (event !== "SIGNED_OUT") void queryClient.invalidateQueries();
+      }, 0);
     });
-    return () => data.subscription.unsubscribe();
+    return () => { active = false; data.subscription.unsubscribe(); };
   }, [router, queryClient]);
 
   return (

@@ -19,3 +19,12 @@
 - [x] Testar cálculos, configurações e uso no celular; acesso de membro e aprovação conferidos com simulações. Código por sessão aguarda conferência com outra conta autorizada.
 - [x] Ler apenas nicks da FPP pelo lado escolhido e preencher o draft pela foto com confirmação obrigatória (preenchimento simulado, confirmação e preservação de edições conferidos no navegador).
 - [ ] Conferir precisão dos ícones com uma foto real — aguardando anexo do usuário.
+
+## Ajustes solicitados em 28/12
+- [ ] Conferir e corrigir a leitura do draft (precisão depende de foto real).
+- [ ] Detectar KDA da FPP, permitir revisão e guardar no histórico.
+- [ ] Ranking por KDA nas configurações, com jogos e vitórias.
+- [ ] Guardar nick do perfil e mostrar apenas nicks na lista de pessoas.
+- [ ] Login por nick ou e-mail na mesma conta, sem senha no código.
+- [ ] Evitar recarregar a conta ao voltar para a aba.
+- [ ] Pesquisa em estatísticas, contra e histórico; explicar os status.

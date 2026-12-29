@@ -1,4 +1,5 @@
 export const STORAGE_KEY = "scrim_db_v2";
+import { normalizePlayerStats, type PlayerStat } from "@/lib/player-stats";
 export const DANGER_LOSSES = 3;
 
 export type Side = "Azul" | "Vermelho";
@@ -47,6 +48,7 @@ export interface Scrim {
   /** Where the attached image is stored in the account; null without one. */
   image: string | null;
   playerNicks?: string[];
+  playerStats?: PlayerStat[];
 }
 
 export interface ChampStats {
@@ -170,6 +172,7 @@ export function normalizeScrims(data: unknown): Scrim[] | null {
       enemyBans: strings(r["enemyBans"]),
       notes: typeof r["notes"] === "string" ? r["notes"] : "",
       ...(Array.isArray(r["playerNicks"]) ? { playerNicks: strings(r["playerNicks"]) } : {}),
+      ...(Array.isArray(r["playerStats"]) ? { playerStats: normalizePlayerStats(r["playerStats"]) } : {}),
       format: asFormat(r["format"]),
       seriesId: typeof r["seriesId"] === "string" && r["seriesId"] ? r["seriesId"] : null,
       game: typeof r["game"] === "number" && r["game"] >= 1 ? Math.floor(r["game"]) : 1,
@@ -196,6 +199,7 @@ export interface ScrimRow {
   game_number: number;
   image_path: string | null;
   player_nicks: string[];
+  player_stats?: unknown;
 }
 
 const isUuid = (v: string) =>
@@ -203,7 +207,7 @@ const isUuid = (v: string) =>
 
 const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
 
-export function toRow(s: Omit<Scrim, "id">): Omit<ScrimRow, "id"> {
+export function toRow(s: Omit<Scrim, "id">): Omit<ScrimRow, "id" | "player_stats"> & { player_stats: PlayerStat[] } {
   return {
     played_on: isDate(s.date) ? s.date : null,
     opponent: s.opponent,
@@ -219,6 +223,7 @@ export function toRow(s: Omit<Scrim, "id">): Omit<ScrimRow, "id"> {
     game_number: s.game,
     image_path: s.image,
     player_nicks: s.playerNicks ?? [],
+    player_stats: normalizePlayerStats(s.playerStats),
   };
 }
 
@@ -239,6 +244,7 @@ export function fromRow(r: ScrimRow): Scrim {
     game: r.game_number,
     image: r.image_path,
     ...(r.player_nicks.length ? { playerNicks: r.player_nicks } : {}),
+    ...(Array.isArray(r.player_stats) ? { playerStats: normalizePlayerStats(r.player_stats) } : {}),
   };
 }
 

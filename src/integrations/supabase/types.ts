@@ -71,6 +71,22 @@ export type Database = {
         }
         Relationships: []
       }
+      profiles: {
+        Row: {
+          nick: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          nick: string
+          user_id: string
+        }
+        Update: {
+          nick?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       scrims: {
         Row: {
           created_at: string
@@ -86,6 +102,7 @@ export type Database = {
           our_picks: string[]
           played_on: string | null
           player_nicks: string[]
+          player_stats: NonNullable<Json>
           result: string
           series_id: string | null
           side: string
@@ -106,6 +123,7 @@ export type Database = {
           our_picks?: string[]
           played_on?: string | null
           player_nicks?: string[]
+          player_stats?: NonNullable<Json>
           result?: string
           series_id?: string | null
           side?: string
@@ -125,6 +143,7 @@ export type Database = {
           our_picks?: string[]
           played_on?: string | null
           player_nicks?: string[]
+          player_stats?: NonNullable<Json>
           result?: string
           series_id?: string | null
           side?: string
@@ -213,6 +232,15 @@ export type Database = {
         }
         Returns: boolean
       }
+      list_team_people: {
+        Args: { page_offset?: number }
+        Returns: {
+          approved: boolean
+          nick: string
+          requested_at: string
+          user_id: string
+        }[]
+      }
       redeem_moderator_invite: {
         Args: { invite_code: string }
         Returns: boolean
@@ -230,6 +258,18 @@ export type Database = {
           our_picks: number
           our_wins: number
           total_games: number
+        }[]
+      }
+      team_player_rankings: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          assists: number
+          deaths: number
+          games: number
+          kda: number
+          kills: number
+          nick: string
+          wins: number
         }[]
       }
     }

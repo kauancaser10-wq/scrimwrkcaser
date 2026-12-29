@@ -1,6 +1,8 @@
 import { useServerFn } from "@tanstack/react-start";
 import { readPlayerNicks, readScrimDraft } from "@/lib/player-nicks.functions";
-import { canApplyPhotoReading } from "@/lib/scrim-photo";
+import { PlayerKda } from "@/components/player-kda";
+import { emptyPlayerStats, normalizePlayerStats } from "@/lib/player-stats";
+import { canApplyPhotoReading, mergeReadPicks } from "@/lib/scrim-photo";
 import { parseNicks, canSaveNicks } from "@/lib/player-nicks";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
@@ -81,9 +83,9 @@ const DESCRIPTION =
   "Registre scrims de LoL e Wild Rift e veja picks, bans, aparição, taxa de ban e os campeões que mais causam derrotas.";
 
 export const Route = createFileRoute("/_authenticated/")({
-  validateSearch: (search: Record<string, unknown>): { tab?: TabId; metaQuery?: string; metaLane?: string } => {
+  validateSearch: (search: Record<string, unknown>): { tab?: TabId; metaQuery?: string; metaLane?: string; q?: string } => {
     const tab = TABS.find((t) => t.id === search["tab"])?.id;
-    return { ...(tab && tab !== "register" ? { tab } : {}), ...(typeof search["metaQuery"] === "string" && search["metaQuery"] ? { metaQuery: search["metaQuery"] } : {}), ...(typeof search["metaLane"] === "string" && search["metaLane"] ? { metaLane: search["metaLane"] } : {}) };
+    return { ...(typeof search["q"] === "string" && search["q"] ? { q: search["q"] } : {}), ...(tab && tab !== "register" ? { tab } : {}), ...(typeof search["metaQuery"] === "string" && search["metaQuery"] ? { metaQuery: search["metaQuery"] } : {}), ...(typeof search["metaLane"] === "string" && search["metaLane"] ? { metaLane: search["metaLane"] } : {}) };
   },
   head: () => ({
     meta: [
@@ -143,6 +145,7 @@ const emptyGame = {
   notes: "",
   file: null as File | null,
   nicks: "",
+  playerStats: emptyPlayerStats(),
   reviewed: true,
   revision: 0,
   warnings: [] as string[],
@@ -203,7 +206,7 @@ function StatCard({ label, value, tone }: { label: string; value: string; tone?:
 }
 
 function Index() {
-  const { tab: requestedTab } = Route.useSearch();
+  const { tab: requestedTab, q: query = "" } = Route.useSearch();
   const navigate = Route.useNavigate();
 
   const { user, isModerator } = Route.useRouteContext();
@@ -223,7 +226,7 @@ function Index() {
   const readDraft = useServerFn(readScrimDraft);
   const [readingGame, setReadingGame] = useState<number | null>(null);
   const [date, setDate] = useState(todayLocal);
-  const [query, setQuery] = useState("");
+  const setQuery = (q: string) => { void navigate({ to: ".", replace: true, search: (previous) => ({ ...previous, q: q || undefined }) }); };
   const [toDelete, setToDelete] = useState<Scrim | null>(null);
   // Scrims registered on this device before accounts existed, waiting to be sent to the account.
   const [localScrims, setLocalScrims] = useState<Scrim[]>([]);
@@ -331,11 +334,11 @@ function Index() {
   }, [stats, query]);
 
   const problems = useMemo(
-    () => stats.filter((c) => c.enemyGames > 0).sort((a, b) => b.enemyLosses - a.enemyLosses),
-    [stats],
+    () => stats.filter((c) => c.enemyGames > 0 && c.name.toLowerCase().includes(query.trim().toLowerCase())).sort((a, b) => b.enemyLosses - a.enemyLosses),
+    [stats, query],
   );
 
-  const blocks = useMemo(() => groupSeries(scrims), [scrims]);
+  const blocks = useMemo(() => groupSeries(scrims.filter((s) => [s.opponent, s.date, s.notes, ...s.ourPicks, ...s.enemyPicks, ...s.ourBans, ...s.enemyBans, ...(s.playerNicks ?? [])].join(" ").toLowerCase().includes(query.trim().toLowerCase()))), [scrims, query]);
   const { data: bansSince = BANS_SINCE_DEFAULT } = useQuery(bansSinceQuery);
   const bansSinceMutation = useMutation({
     mutationFn: saveBansSince,
@@ -358,7 +361,7 @@ function Index() {
     setGames((list) => list.map((g, i) => {
       if (i !== index) return g;
       if (key === "reviewed") return { ...g, [key]:value };
-      return { ...g, [key]:value, revision:g.revision+1, ...(g.file ? { reviewed:false } : {}), ...(key === "side" && g.file ? { nicks:"", warnings:["O lado mudou. Leia a foto novamente ou confira todos os campos antes de confirmar."] } : {}) };
+      return { ...g, [key]:value, ...(key === "playerStats" ? { nicks: normalizePlayerStats(value).map((row) => row.nick).join(", ") } : {}), revision:g.revision+1, ...(g.file ? { reviewed:false } : {}), ...(key === "side" && g.file ? { nicks:"", playerStats:emptyPlayerStats(), warnings:["O lado mudou. Leia a foto novamente ou confira todos os campos antes de confirmar."] } : {}) };
     }));
 
   const setGameCount = (n: number) =>
@@ -381,7 +384,7 @@ function Index() {
       return;
     }
     setGames((list) =>
-      list.map((g, i) => (i === index ? { ...g, file, nicks: "", reviewed: !file, revision:g.revision+1, warnings:[] } : g)),
+      list.map((g, i) => (i === index ? { ...g, file, nicks: "", playerStats:emptyPlayerStats(), reviewed: !file, revision:g.revision+1, warnings:[] } : g)),
     );
   }
 
@@ -404,8 +407,8 @@ function Index() {
         list.map((g, i) =>
           i === index && g.file === file && canApplyPhotoReading(source,g)
             ? "draft" in result && result.draft
-              ? { ...g, ourPicks:result.draft.ourPicks, enemyPicks:result.draft.enemyPicks, ourBans:result.draft.ourBans.join(", "), enemyBans:result.draft.enemyBans.join(", "), nicks:result.draft.nicks.join(", "), warnings:result.draft.warnings, reviewed:false, revision:g.revision+1 }
-              : "nicks" in result ? { ...g, nicks:result.nicks.join(", "), warnings:result.warnings, reviewed:false, revision:g.revision+1 } : g
+              ? { ...g, ourPicks:mergeReadPicks(g.ourPicks,result.draft.ourPicks), enemyPicks:mergeReadPicks(g.enemyPicks,result.draft.enemyPicks), playerStats:emptyPlayerStats().map((row,index) => result.draft?.playerStats[index] ?? row), ourBans:result.draft.ourBans.join(", "), enemyBans:result.draft.enemyBans.join(", "), nicks:result.draft.nicks.join(", "), warnings:result.draft.warnings, reviewed:false, revision:g.revision+1 }
+              : "nicks" in result ? { ...g, nicks:result.nicks.join(", "), playerStats:emptyPlayerStats().map((row,index) => ({ ...row, nick:result.nicks[index] ?? "" })), warnings:result.warnings, reviewed:false, revision:g.revision+1 } : g
             : g,
         ),
       );
@@ -452,6 +455,7 @@ function Index() {
           game: i + 1,
           image: null,
           playerNicks: parseNicks(g.nicks),
+          playerStats: normalizePlayerStats(g.playerStats),
         },
       });
     }
@@ -767,6 +771,7 @@ function Index() {
                       />
                     </label>
                   </div>
+                  <PlayerKda game={i + 1} values={g.playerStats} onChange={(values) => setGame(i, "playerStats", values)} />
                   {g.file && (
                     <div className="mt-3 rounded-lg border border-border bg-card p-3">
                       <button
@@ -779,7 +784,7 @@ function Index() {
                       </button>
                       <button type="button" disabled={readingGame !== null} className={cn(secondaryBtn,"mt-2 ml-2")} onClick={() => g.file && readImage(i,g.file,"nicks")}>Ler só nicks da FPP</button>
                       <p className="my-2 text-xs text-muted-foreground">
-                        Selecione o lado da FPP ({g.side}) antes de ler. A foto preenche os picks, bans e apenas os nicks desse lado, sem salvar nada. Confira os campos acima, corrija o que precisar e confirme. Campos ilegíveis ficam vazios. A leitura usa IA e consome créditos.
+                        Selecione o lado da FPP ({g.side}) antes de ler. A foto preenche os picks, bans, KDA e apenas os nicks desse lado, sem salvar nada. Confira os campos acima, corrija o que precisar e confirme. Campos ilegíveis ficam vazios. A leitura usa IA e consome créditos.
                       </p>
                       {g.warnings.length > 0 && <ul className="mb-3 grid gap-1 text-xs text-warn">{g.warnings.map((warning,index) => <li key={index}>{warning}</li>)}</ul>}
                       <label className={labelCls}>
@@ -792,7 +797,7 @@ function Index() {
                             setGames((list) =>
                               list.map((item, j) =>
                                 j === i
-                                  ? { ...item, nicks: e.target.value, reviewed: false, revision:item.revision+1 }
+                                  ? { ...item, nicks: e.target.value, playerStats:emptyPlayerStats().map((row,index) => ({ ...row, nick:parseNicks(e.target.value)[index] ?? "" })), reviewed: false, revision:item.revision+1 }
                                   : item,
                               ),
                             )
@@ -836,6 +841,7 @@ function Index() {
                 onChange={(e) => setQuery(e.target.value)}
                 className={cn(fieldCls, "mb-3 max-w-[320px]")}
               />
+              <details className="mb-3 rounded-lg border border-border p-3 text-xs text-muted-foreground"><summary className="cursor-pointer font-semibold">O que significa o status?</summary><p className="mt-2">PERIGO: perdemos contra esse campeão em 3 ou mais partidas. BAN PRIORITÁRIO: foi banido por qualquer lado em pelo menos metade das scrims. NORMAL: nenhum desses limites foi atingido. É um alerta do histórico, não uma avaliação de força nem uma tier list; poucos jogos e bans antigos ausentes podem distorcer a indicação.</p></details>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[760px] border-collapse">
                   <thead>
@@ -910,6 +916,7 @@ function Index() {
 
           {tab === "problems" && (
             <>
+              <input aria-label="Buscar campeão no contra" placeholder="Buscar campeão no contra..." value={query} onChange={(e) => setQuery(e.target.value)} className={cn(fieldCls,"mb-3 max-w-[320px]")} />
               <p className="mb-3 text-[0.78rem] text-muted-foreground">
                 Campeões inimigos que mais causaram derrotas (destaque automático a partir de{" "}
                 <strong>{DANGER_LOSSES} derrotas</strong>).
@@ -957,7 +964,7 @@ function Index() {
                     ) : (
                       <tr>
                         <td colSpan={5} className="px-3 py-7 text-center text-muted-foreground">
-                          Nenhum campeão inimigo registrado ainda.
+                          {query ? "Nenhum campeão encontrado." : "Nenhum campeão inimigo registrado ainda."}
                         </td>
                       </tr>
                     )}
@@ -967,6 +974,7 @@ function Index() {
             </>
           )}
 
+          {tab === "history" && <input aria-label="Buscar no histórico" placeholder="Buscar adversário, campeão, nick ou data..." value={query} onChange={(e) => setQuery(e.target.value)} className={cn(fieldCls,"mb-3")} />}
           {tab === "history" &&
             (blocks.length ? (
               blocks.map((b) => {
@@ -1044,6 +1052,7 @@ function Index() {
                             Jogadores: {s.playerNicks.join(", ")}
                           </p>
                         )}
+                        {!!s.playerStats?.length && <div className="mt-2 grid gap-1 rounded-lg border border-border p-2 text-sm"><strong>KDA da FPP</strong>{s.playerStats.map((row,index) => <p key={index}>{row.nick}: {row.kills ?? "—"} / {row.deaths ?? "—"} / {row.assists ?? "—"}</p>)}</div>}
                         {s.notes && (
                           <p className="mt-2 text-[0.84rem] break-words text-muted-foreground">
                             Obs: {s.notes}
