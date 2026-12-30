@@ -19,3 +19,7 @@ export function kda(kills: number, deaths: number, assists: number): number {
 export function completePlayerStat(stat: PlayerStat): boolean {
   return !!stat.nick.trim() && stat.kills !== null && stat.deaths !== null && stat.assists !== null;
 }
+export function hasDuplicatePlayers(stats: PlayerStat[]): boolean {
+  const names = stats.map((stat) => stat.nick.trim().toLowerCase()).filter(Boolean);
+  return new Set(names).size !== names.length;
+}

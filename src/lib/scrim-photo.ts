@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { findChampion } from "@/lib/wildrift-champions";
 import type { Side } from "@/lib/scrims";
-import { normalizePlayerStats, type PlayerStat } from "@/lib/player-stats";
+import type { PlayerStat } from "@/lib/player-stats";
 
 const teamSchema = z.object({
   picks: z.array(z.string().max(80).nullable()).length(5),
@@ -29,7 +29,7 @@ export function mapPhotoDraft(value: unknown, side: Side): DraftReading {
     ourPicks: ours.picks.map(champion), enemyPicks:enemies.picks.map(champion),
     ourBans:ours.bans.map(champion).filter(Boolean), enemyBans:enemies.bans.map(champion).filter(Boolean),
     nicks:ours.nicks.filter((nick):nick is string => typeof nick === "string").map((nick) => nick.trim()).filter(Boolean).slice(0,5),
-    playerStats: normalizePlayerStats(ours.nicks.map((nick, index) => ({ nick: nick?.trim() ?? "", kills: ours.kda?.[index]?.kills ?? null, deaths: ours.kda?.[index]?.deaths ?? null, assists: ours.kda?.[index]?.assists ?? null }))),
+    playerStats: ours.nicks.map((nick, index) => ({ nick: nick?.trim() ?? "", kills: ours.kda?.[index]?.kills ?? null, deaths: ours.kda?.[index]?.deaths ?? null, assists: ours.kda?.[index]?.assists ?? null })),
     warnings,
   };
 }

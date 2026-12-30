@@ -4,6 +4,8 @@
 - The whole app sits behind sign-in: pages live under `src/routes/_authenticated/` (there is no public `src/routes/index.tsx`); `/auth` and `/reset-password` are the only public pages — why: team scrims require sign-in.
 - Meta uses the security-invoker `team_meta_stats` aggregate and pure tier rules in `src/lib/team-meta.ts`; matchup writes use protected Cloud tables — why: rankings cover every readable scrim without bypassing team access.
 - Signed-in accounts request admission and only moderator approval grants membership; permanent moderators live in `user_roles`, while code access for approved members is bound to the verified auth session and current code hash — why: neither signup nor an invite may bypass admission, and invite redemption must not grant a permanent moderator role or survive code rotation.
+- Account nicks live in owner-only `profiles`; nickname sign-in resolves the account only in a server helper and delegates password verification to Cloud Auth, returning only authenticated session tokens — why: alternate login must not expose emails or introduce separate passwords or roles.
+- Reviewed FPP player KDA lives on the scrim and rankings use a security-invoker aggregate; missing numbers remain null and incomplete players do not rank — why: old games and uncertain photo readings must not fabricate statistics.
 
 <!-- LOVABLE:BEGIN -->
 > [!IMPORTANT]

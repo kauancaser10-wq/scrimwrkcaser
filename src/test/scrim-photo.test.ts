@@ -37,9 +37,13 @@ it("does not allow more than five players to be saved from one side",()=>{
 });
 it("maps KDA only from the selected FPP side and keeps unknown numbers null", () => {
  const value = { ...photo, blue: { ...photo.blue, kda: [{ kills: 8, deaths: 4, assists: 12 }, null] }, red: { ...photo.red, kda: [{ kills: 99, deaths: 99, assists: 99 }] } };
- expect(mapPhotoDraft(value,"Azul").playerStats).toEqual([{ nick: "FPP Caser10", kills: 8, deaths: 4, assists: 12 }, { nick: "FPP Nova", kills: null, deaths: null, assists: null }]);
+ expect(mapPhotoDraft(value,"Azul").playerStats).toEqual([{ nick: "FPP Caser10", kills: 8, deaths: 4, assists: 12 }, { nick: "FPP Nova", kills: null, deaths: null, assists: null }, { nick: "", kills: null, deaths: null, assists: null }]);
  expect(mapPhotoDraft(value,"Vermelho").playerStats[0]).toEqual({ nick: "Enemy One", kills: 99, deaths: 99, assists: 99 });
 });
 it("does not erase manually entered picks when a reading is uncertain", () => {
  expect(mergeReadPicks(["Gwen","Vi","Ahri","Jinx","Lulu"], ["","Lee Sin","","Kaisa",""])).toEqual(["Gwen","Lee Sin","Ahri","Kaisa","Lulu"]);
+});
+it("never shifts a player's KDA into a previous unknown nickname slot", () => {
+ const value = { ...photo, blue: { ...photo.blue, nicks: [null,"FPP Caser10"], kda: [null,{ kills: 8, deaths: 4, assists: 12 }] } };
+ expect(mapPhotoDraft(value,"Azul").playerStats).toEqual([{ nick: "", kills: null, deaths: null, assists: null },{ nick: "FPP Caser10", kills: 8, deaths: 4, assists: 12 }]);
 });

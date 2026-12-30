@@ -260,6 +260,15 @@ export type Database = {
           total_games: number
         }[]
       }
+      team_people_page: {
+        Args: { page_offset?: number; pending_only?: boolean }
+        Returns: {
+          approved: boolean
+          nick: string
+          requested_at: string
+          user_id: string
+        }[]
+      }
       team_player_rankings: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -272,6 +281,7 @@ export type Database = {
           wins: number
         }[]
       }
+      valid_fpp_player_stats: { Args: { stats: Json }; Returns: boolean }
     }
     Enums: {
       app_role: "moderator" | "member"

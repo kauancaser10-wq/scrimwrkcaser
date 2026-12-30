@@ -2,6 +2,10 @@ import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { useServerFn } from "@tanstack/react-start";
+import { useMutation } from "@tanstack/react-query";
+import { signInByNick } from "@/lib/nick-login.functions";
+import { profileNickSchema } from "@/lib/profile-nick";
 
 import { Button } from "@/components/ui/button";
 import { lovable } from "@/integrations/lovable";
@@ -65,6 +69,8 @@ function AuthPage() {
   const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [nick, setNick] = useState("");
+  const nicknameLogin = useMutation({ mutationFn: useServerFn(signInByNick) });
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -90,6 +96,16 @@ function AuthPage() {
     setNotice(null);
     try {
       if (mode === "signin") {
+        if (!email.includes("@")) {
+          const parsed = profileNickSchema.safeParse(email);
+          if (!parsed.success) { toast.error("Informe seu nick ou e-mail."); return; }
+          const result = await nicknameLogin.mutateAsync({ data: { nick: parsed.data, password } });
+          if (result.error || !result.tokens) { toast.error(result.error ?? "Nick ou senha incorretos."); return; }
+          const { error } = await supabase.auth.setSession(result.tokens);
+          if (error) { toast.error("Não foi possível abrir a sessão. Tente novamente."); return; }
+          navigate({ to: "/", replace: true });
+          return;
+        }
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) {
           toast.error(
@@ -101,16 +117,18 @@ function AuthPage() {
         }
         navigate({ to: "/", replace: true });
       } else if (mode === "signup") {
+        const parsed = profileNickSchema.safeParse(nick);
+        if (!parsed.success) { toast.error("Use um nick de 3 a 32 letras, números, ponto, hífen ou sublinhado."); return; }
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: `${window.location.origin}/auth` },
+          options: { emailRedirectTo: window.location.origin, data: { nick: parsed.data } },
         });
         if (error) {
           toast.error(
             error.code === "weak_password"
               ? "Senha fraca. Use pelo menos 6 caracteres."
-              : "Não foi possível criar a conta. Confira o e-mail e tente de novo.",
+              : "Não foi possível criar a conta. Confira o e-mail e se o nick já está em uso.",
           );
           return;
         }
@@ -128,6 +146,8 @@ function AuthPage() {
           "Se existir uma conta com esse e-mail, enviamos um link para criar uma nova senha.",
         );
       }
+    } catch {
+      toast.error("Não foi possível entrar em contato agora. Verifique a conexão e tente novamente.");
     } finally {
       setBusy(false);
     }
@@ -187,19 +207,20 @@ function AuthPage() {
               </div>
               <div className="my-4 flex items-center gap-3 text-[0.76rem] uppercase text-muted-foreground">
                 <span className="h-px flex-1 bg-border" />
-                ou com e-mail
+                ou com nick / e-mail
                 <span className="h-px flex-1 bg-border" />
               </div>
             </>
           )}
 
           <form onSubmit={submit} className="flex flex-col gap-3">
+            {mode === "signup" && <label className={labelCls}>Nick da conta<input required minLength={3} maxLength={32} autoComplete="username" value={nick} onChange={(e) => setNick(e.target.value)} className={fieldCls} /><span className="text-xs">Seu nick será mostrado na lista de pessoas. O e-mail fica privado.</span></label>}
             <label className={labelCls}>
-              E-mail
+              {mode === "signin" ? "Nick ou e-mail" : "E-mail"}
               <input
-                type="email"
+                type={mode === "signin" ? "text" : "email"}
                 required
-                autoComplete="email"
+                autoComplete={mode === "signin" ? "username" : "email"}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className={fieldCls}
@@ -241,6 +262,7 @@ function AuthPage() {
                     : "Enviar link"}
             </button>
           </form>
+          {mode === "signin" && <p className="mt-3 text-xs text-muted-foreground">Já usava Google? Entre com Google e abra Minha conta e nick para definir uma senha por e-mail. Continua sendo a mesma conta.</p>}
 
           <div className="mt-4 flex flex-col gap-2 text-center text-[0.84rem] text-muted-foreground">
             {mode === "signin" && (

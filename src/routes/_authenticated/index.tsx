@@ -1,7 +1,7 @@
 import { useServerFn } from "@tanstack/react-start";
 import { readPlayerNicks, readScrimDraft } from "@/lib/player-nicks.functions";
 import { PlayerKda } from "@/components/player-kda";
-import { emptyPlayerStats, normalizePlayerStats } from "@/lib/player-stats";
+import { emptyPlayerStats, normalizePlayerStats, hasDuplicatePlayers } from "@/lib/player-stats";
 import { canApplyPhotoReading, mergeReadPicks } from "@/lib/scrim-photo";
 import { parseNicks, canSaveNicks } from "@/lib/player-nicks";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
@@ -13,7 +13,9 @@ import { TeamMenu } from "@/components/team-menu";
 import { ChampionLabel } from "@/components/champion-portrait";
 import { TeamMetaPanel, MatchupSettings } from "@/components/team-meta";
 import { ModeratorInvite } from "@/components/moderator-invite";
-import { MemberApprovals } from "@/components/member-approvals";
+import { MemberApprovals, TeamPeople } from "@/components/member-approvals";
+import { AccountSettings, profileQuery } from "@/components/account-settings";
+import { TeamPlayerRankings, playerRankingsQuery } from "@/components/team-player-rankings";
 import { metaQuery, matchupsQuery } from "@/lib/team-meta-cloud";
 
 import {
@@ -226,7 +228,8 @@ function Index() {
   const readDraft = useServerFn(readScrimDraft);
   const [readingGame, setReadingGame] = useState<number | null>(null);
   const [date, setDate] = useState(todayLocal);
-  const setQuery = (q: string) => { void navigate({ to: ".", replace: true, search: (previous) => ({ ...previous, q: q || undefined }) }); };
+  const setQuery = (q: string) => { void navigate({ to: ".", replace: true, search: (previous) => { const { q: _old, ...rest } = previous; return { ...rest, ...(q ? { q } : {}) }; } }); };
+  const { data: accountNick } = useQuery(profileQuery(user.id));
   const [toDelete, setToDelete] = useState<Scrim | null>(null);
   // Scrims registered on this device before accounts existed, waiting to be sent to the account.
   const [localScrims, setLocalScrims] = useState<Scrim[]>([]);
@@ -241,7 +244,7 @@ function Index() {
     }
   }, []);
 
-  const refresh = async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: scrimsQuery.queryKey }), queryClient.invalidateQueries({ queryKey: metaQuery.queryKey })]); };
+  const refresh = async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: scrimsQuery.queryKey }), queryClient.invalidateQueries({ queryKey: metaQuery.queryKey }), queryClient.invalidateQueries({ queryKey: playerRankingsQuery.queryKey })]); };
   const saveFailed = () =>
     toast.error("Não foi possível salvar. Verifique a conexão e tente de novo.");
 
@@ -425,6 +428,7 @@ function Index() {
     const seriesId = games.length > 1 ? crypto.randomUUID() : null;
     const list: { scrim: Omit<Scrim, "id">; file: File | null }[] = [];
     for (const [i, g] of games.entries()) {
+      if (hasDuplicatePlayers(g.playerStats)) { toast.error(`Confira os nicks do Jogo ${i + 1}: o mesmo jogador aparece mais de uma vez.`); return; }
       if (!canSaveNicks(readingGame !== null, g.reviewed)) {
         toast.error(`Confira e confirme o draft e os nicks da FPP do Jogo ${i + 1} antes de salvar.`);
         return;
@@ -506,13 +510,15 @@ function Index() {
             </small>
           </div>
           <TeamMenu
-            email={user.email ?? "Conta conectada"}
+            email={accountNick ?? "Conta conectada"}
             role={isModerator ? "Moderador" : "Membro — somente leitura"}
             items={TABS.filter((t) => isModerator || t.id !== "register").map((t) => ({ ...t, active: tab === t.id }))}
             onNavigate={(id) => { const selected = TABS.find((t) => t.id === id); if (selected) navigate({ to: ".", search: selected.id === "register" ? {} : { tab: selected.id } }); }}
             onSignOut={signOut}
           >
             <p className="text-xs text-muted-foreground">Time: {TEAM_NAME} · Picks por posição · Bans opcionais</p>
+            <AccountSettings userId={user.id} email={user.email} />
+            <TeamPlayerRankings />
             {isModerator ? (
               <>
                 <label className={labelCls}>
@@ -521,6 +527,7 @@ function Index() {
                 </label>
                 <MatchupSettings />
                 <MemberApprovals />
+                <TeamPeople />
                 <ModeratorInvite isModerator />
                 <button type="button" className={secondaryBtn} onClick={exportData}>
                   Exportar JSON
