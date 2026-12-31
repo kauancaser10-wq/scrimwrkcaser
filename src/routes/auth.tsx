@@ -214,7 +214,7 @@ function AuthPage() {
           )}
 
           <form onSubmit={submit} className="flex flex-col gap-3">
-            {mode === "signup" && <label className={labelCls}>Nick da conta<input required minLength={3} maxLength={32} autoComplete="username" value={nick} onChange={(e) => setNick(e.target.value)} className={fieldCls} /><span className="text-xs">Seu nick será mostrado na lista de pessoas. O e-mail fica privado.</span></label>}
+            {mode === "signup" && <label className={labelCls}>Nick da conta<input aria-label="Nick da conta" required minLength={3} maxLength={32} autoComplete="username" value={nick} onChange={(e) => setNick(e.target.value)} className={fieldCls} /><span className="text-xs">Seu nick será mostrado na lista de pessoas. O e-mail fica privado.</span></label>}
             <label className={labelCls}>
               {mode === "signin" ? "Nick ou e-mail" : "E-mail"}
               <input

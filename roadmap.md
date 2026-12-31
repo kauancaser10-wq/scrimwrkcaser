@@ -18,7 +18,7 @@
 - [x] Adicionar aprovação de membros nas configurações (menu conferido; aprovação de pedido foi simulada, sem liberar contas reais).
 - [x] Testar cálculos, configurações e uso no celular; acesso de membro e aprovação conferidos com simulações. Código por sessão aguarda conferência com outra conta autorizada.
 - [x] Ler apenas nicks da FPP pelo lado escolhido e preencher o draft pela foto com confirmação obrigatória (preenchimento simulado, confirmação e preservação de edições conferidos no navegador).
-- [ ] Conferir precisão dos ícones com uma foto real — aguardando anexo do usuário.
+- [ ] Conferir precisão dos ícones com a foto IMG-20261226-WA0124.jpg — leitura em verificação, sem registrar partida.
 
 ## Ajustes solicitados em 28/12
 - [ ] Conferir e corrigir a leitura do draft (precisão depende de foto real).

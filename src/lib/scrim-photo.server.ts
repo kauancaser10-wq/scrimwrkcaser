@@ -18,7 +18,11 @@ export async function readScrimPhoto(image: string, side: Side, mode:"draft"|"ni
   let completed=false;
   for await (const event of stream) {
     if (event.type === "response.output_text.delta") text+=event.delta;
-    if (event.type === "response.completed") completed=true;
+    if (event.type === "response.output_text.done" && !text) text=event.text;
+    if (event.type === "response.completed") {
+      completed=true;
+      if (!text) text=event.response.output.flatMap((item) => item.type === "message" ? item.content.flatMap((part) => part.type === "output_text" ? [part.text] : []) : []).join("");
+    }
   }
   if (!completed) throw new Error("Incomplete photo reading");
   return mapPhotoDraft(JSON.parse(text),side);

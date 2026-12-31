@@ -228,6 +228,7 @@ export function toRow(s: Omit<Scrim, "id">): Omit<ScrimRow, "id" | "player_stats
 }
 
 export function fromRow(r: ScrimRow): Scrim {
+  const playerStats = normalizePlayerStats(r.player_stats);
   return {
     id: r.id,
     date: r.played_on ?? "",
@@ -244,7 +245,7 @@ export function fromRow(r: ScrimRow): Scrim {
     game: r.game_number,
     image: r.image_path,
     ...(r.player_nicks.length ? { playerNicks: r.player_nicks } : {}),
-    ...(Array.isArray(r.player_stats) ? { playerStats: normalizePlayerStats(r.player_stats) } : {}),
+    ...(playerStats.length ? { playerStats } : {}),
   };
 }
 

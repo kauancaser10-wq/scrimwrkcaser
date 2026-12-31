@@ -135,6 +135,11 @@ describe("account storage format", () => {
     expect(toRow(scrim({ date: "" })).played_on).toBeNull();
     expect(fromRow({ id: "x", ...toRow(scrim({ date: "" })) }).date).toBe("");
   });
+  it("keeps the reviewed KDA in Cloud storage and JSON backups", () => {
+    const original = scrim({ playerStats: [{ nick: "Caser", kills: 8, deaths: 4, assists: 12 }] });
+    expect(fromRow({ id: "abc", ...toRow(original) }).playerStats).toEqual(original.playerStats);
+    expect(normalizeScrims(JSON.parse(JSON.stringify([original])))?.[0]?.playerStats).toEqual(original.playerStats);
+  });
 });
 
 describe("blocks of games", () => {
