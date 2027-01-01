@@ -1090,7 +1090,7 @@ function Index() {
               })
             ) : (
               <div className="px-3 py-7 text-center text-muted-foreground">
-                Nenhuma scrim registrada.
+                {query ? "Nenhuma scrim encontrada para essa pesquisa." : "Nenhuma scrim registrada."}
               </div>
             ))}
         </section>
