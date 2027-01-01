@@ -15,6 +15,13 @@ import { Toaster } from "../components/ui/sonner";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { supabase } from "../integrations/supabase/client";
 import { shouldRefreshIdentity } from "../lib/auth-events";
+import {
+  applySiteColor,
+  isSiteColorId,
+  readSiteColor,
+  SITE_COLOR_INIT_SCRIPT,
+  SITE_COLOR_KEY,
+} from "../lib/site-colors";
 
 function NotFoundComponent() {
   return (
@@ -84,18 +91,16 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Scrim Database — LoL / Wild Rift" },
+      { title: "Scrims — LoL / Wild Rift" },
       {
         name: "description",
-        content:
-          "Registre scrims de LoL e Wild Rift e acompanhe picks, bans, aparição e campeões problema.",
+        content: "Registre scrims de LoL e Wild Rift, acompanhe picks, bans e desempenho do time.",
       },
       { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Scrim Database — LoL / Wild Rift" },
+      { property: "og:title", content: "Scrims — LoL / Wild Rift" },
       {
         property: "og:description",
-        content:
-          "Registre scrims de LoL e Wild Rift e acompanhe picks, bans, aparição e campeões problema.",
+        content: "Registre scrims de LoL e Wild Rift, acompanhe picks, bans e desempenho do time.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -119,6 +124,7 @@ function RootShell({ children }: { children: ReactNode }) {
   return (
     <html lang="pt-BR">
       <head>
+        <script dangerouslySetInnerHTML={{ __html: SITE_COLOR_INIT_SCRIPT }} />
         <HeadContent />
       </head>
       <body>
@@ -132,6 +138,17 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
+
+  useEffect(() => {
+    applySiteColor(readSiteColor());
+    const syncColor = (event: StorageEvent) => {
+      if (event.key !== SITE_COLOR_KEY) return;
+      if (event.newValue && isSiteColorId(event.newValue)) applySiteColor(event.newValue);
+      else applySiteColor("blue");
+    };
+    window.addEventListener("storage", syncColor);
+    return () => window.removeEventListener("storage", syncColor);
+  }, []);
 
   // The only auth listener in the app: refresh routes and cached data when the account changes.
   useEffect(() => {
@@ -150,7 +167,10 @@ function RootComponent() {
         if (event !== "SIGNED_OUT") void queryClient.invalidateQueries();
       }, 0);
     });
-    return () => { active = false; data.subscription.unsubscribe(); };
+    return () => {
+      active = false;
+      data.subscription.unsubscribe();
+    };
   }, [router, queryClient]);
 
   return (

@@ -6,13 +6,14 @@ import { useServerFn } from "@tanstack/react-start";
 import { useMutation } from "@tanstack/react-query";
 import { signInByNick } from "@/lib/nick-login.functions";
 import { profileNickSchema } from "@/lib/profile-nick";
+import { DEMO_AUTH_KEY, DEMO_LOGIN, DEMO_PASSWORD } from "@/lib/demo-auth";
 
 import { Button } from "@/components/ui/button";
 import { lovable } from "@/integrations/lovable";
 import { supabase } from "@/integrations/supabase/client";
 import { TEAM_NAME } from "@/lib/scrims";
 
-const TITLE = "Entrar — Scrim Database";
+const TITLE = "Entrar — Scrims";
 const DESCRIPTION = "Entre na sua conta para ver e registrar suas scrims em qualquer aparelho.";
 
 export const Route = createFileRoute("/auth")({
@@ -74,11 +75,11 @@ function AuthPage() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Already signed in (or just back from Google, Lovable or the confirmation e-mail): go to the scrims.
+  // Already signed in (or just back from Google, Lovable or the confirmation e-mail): open the team lobby.
   useEffect(() => {
     let active = true;
     supabase.auth.getSession().then(({ data }) => {
-      if (active && data.session) navigate({ to: "/", replace: true });
+      if (active && data.session) navigate({ to: "/lobby", replace: true });
     });
     return () => {
       active = false;
@@ -96,14 +97,32 @@ function AuthPage() {
     setNotice(null);
     try {
       if (mode === "signin") {
+        if (
+          import.meta.env.DEV &&
+          email.trim().toLowerCase() === DEMO_LOGIN &&
+          password === DEMO_PASSWORD
+        ) {
+          localStorage.setItem(DEMO_AUTH_KEY, "true");
+          navigate({ to: "/lobby", replace: true });
+          return;
+        }
         if (!email.includes("@")) {
           const parsed = profileNickSchema.safeParse(email);
-          if (!parsed.success) { toast.error("Informe seu nick ou e-mail."); return; }
+          if (!parsed.success) {
+            toast.error("Informe seu nick ou e-mail.");
+            return;
+          }
           const result = await nicknameLogin.mutateAsync({ data: { nick: parsed.data, password } });
-          if (result.error || !result.tokens) { toast.error(result.error ?? "Nick ou senha incorretos."); return; }
+          if (result.error || !result.tokens) {
+            toast.error(result.error ?? "Nick ou senha incorretos.");
+            return;
+          }
           const { error } = await supabase.auth.setSession(result.tokens);
-          if (error) { toast.error("Não foi possível abrir a sessão. Tente novamente."); return; }
-          navigate({ to: "/", replace: true });
+          if (error) {
+            toast.error("Não foi possível abrir a sessão. Tente novamente.");
+            return;
+          }
+          navigate({ to: "/lobby", replace: true });
           return;
         }
         const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -115,10 +134,13 @@ function AuthPage() {
           );
           return;
         }
-        navigate({ to: "/", replace: true });
+        navigate({ to: "/lobby", replace: true });
       } else if (mode === "signup") {
         const parsed = profileNickSchema.safeParse(nick);
-        if (!parsed.success) { toast.error("Use um nick de 3 a 32 letras, números, ponto, hífen ou sublinhado."); return; }
+        if (!parsed.success) {
+          toast.error("Use um nick de 3 a 32 letras, números, ponto, hífen ou sublinhado.");
+          return;
+        }
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
@@ -132,7 +154,7 @@ function AuthPage() {
           );
           return;
         }
-        if (data.session) navigate({ to: "/", replace: true });
+        if (data.session) navigate({ to: "/lobby", replace: true });
         else setNotice("Conta criada! Abra o link que enviamos para o seu e-mail para confirmar.");
       } else {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
@@ -147,7 +169,9 @@ function AuthPage() {
         );
       }
     } catch {
-      toast.error("Não foi possível entrar em contato agora. Verifique a conexão e tente novamente.");
+      toast.error(
+        "Não foi possível entrar em contato agora. Verifique a conexão e tente novamente.",
+      );
     } finally {
       setBusy(false);
     }
@@ -162,7 +186,7 @@ function AuthPage() {
       return;
     }
     if (result.redirected) return;
-    navigate({ to: "/", replace: true });
+    navigate({ to: "/lobby", replace: true });
   }
 
   const heading =
@@ -173,7 +197,7 @@ function AuthPage() {
       <div className="w-full max-w-[400px]">
         <div className="mb-5 text-center">
           <p className="text-2xl font-bold">
-            <span className="text-side-blue">SCRIM</span> DATABASE
+            <span className="text-side-blue">SCRIMS</span>
           </p>
           <p className="text-[0.8rem] text-muted-foreground">
             {TEAM_NAME} — scrims salvas na nuvem, em qualquer aparelho.
@@ -214,7 +238,24 @@ function AuthPage() {
           )}
 
           <form onSubmit={submit} className="flex flex-col gap-3">
-            {mode === "signup" && <label className={labelCls}>Nick da conta<input aria-label="Nick da conta" required minLength={3} maxLength={32} autoComplete="username" value={nick} onChange={(e) => setNick(e.target.value)} className={fieldCls} /><span className="text-xs">Seu nick será mostrado na lista de pessoas. O e-mail fica privado.</span></label>}
+            {mode === "signup" && (
+              <label className={labelCls}>
+                Nick da conta
+                <input
+                  aria-label="Nick da conta"
+                  required
+                  minLength={3}
+                  maxLength={32}
+                  autoComplete="username"
+                  value={nick}
+                  onChange={(e) => setNick(e.target.value)}
+                  className={fieldCls}
+                />
+                <span className="text-xs">
+                  Seu nick será mostrado na lista de pessoas. O e-mail fica privado.
+                </span>
+              </label>
+            )}
             <label className={labelCls}>
               {mode === "signin" ? "Nick ou e-mail" : "E-mail"}
               <input
@@ -262,7 +303,18 @@ function AuthPage() {
                     : "Enviar link"}
             </button>
           </form>
-          {mode === "signin" && <p className="mt-3 text-xs text-muted-foreground">Já usava Google? Entre com Google e abra Minha conta e nick para definir uma senha por e-mail. Continua sendo a mesma conta.</p>}
+          {import.meta.env.DEV && mode === "signin" && (
+            <p className="mt-4 rounded-lg border border-warn/30 bg-warn/10 p-3 text-xs text-warn">
+              Acesso de demonstração local: nick <strong>{DEMO_LOGIN}</strong> · senha{" "}
+              <strong>{DEMO_PASSWORD}</strong>. Não acessa nem altera o banco real.
+            </p>
+          )}
+          {mode === "signin" && (
+            <p className="mt-3 text-xs text-muted-foreground">
+              Já usava Google? Entre com Google e abra Minha conta e nick para definir uma senha por
+              e-mail. Continua sendo a mesma conta.
+            </p>
+          )}
 
           <div className="mt-4 flex flex-col gap-2 text-center text-[0.84rem] text-muted-foreground">
             {mode === "signin" && (

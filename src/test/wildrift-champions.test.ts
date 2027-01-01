@@ -13,4 +13,9 @@ describe("Wild Rift champion selection", () => {
     expect(filterChampions("gwen", "Suporte")).toEqual([]);
     expect(filterChampions("gwen", "Todas").map((c) => c.name)).toEqual(["Gwen"]);
   });
+  it("shows multi-role champions in each supported lane and in Todas", () => {
+    expect(filterChampions("brand", "Suporte").map((c) => c.name)).toEqual(["Brand"]);
+    expect(filterChampions("brand", "Mid").map((c) => c.name)).toEqual(["Brand"]);
+    expect(filterChampions("brand", "Todas").map((c) => c.name)).toEqual(["Brand"]);
+  });
 });

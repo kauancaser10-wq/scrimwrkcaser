@@ -4,8 +4,8 @@ import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
 
-const TITLE = "Nova senha — Scrim Database";
-const DESCRIPTION = "Crie uma nova senha para a sua conta do Scrim Database.";
+const TITLE = "Nova senha — Scrims";
+const DESCRIPTION = "Crie uma nova senha para a sua conta de Scrims.";
 
 export const Route = createFileRoute("/reset-password")({
   head: () => ({
@@ -50,7 +50,7 @@ function ResetPassword() {
       return;
     }
     toast.success("Senha alterada!");
-    navigate({ to: "/", replace: true });
+    navigate({ to: "/lobby", replace: true });
   }
 
   return (

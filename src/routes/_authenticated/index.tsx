@@ -10,11 +10,15 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent 
 import { toast } from "sonner";
 import { DraftPicks } from "@/components/draft-picks";
 import { TeamMenu } from "@/components/team-menu";
+import { TeamChannels } from "@/components/team-channels";
+import { SiteColorSettings } from "@/components/site-color-settings";
 import { ChampionLabel } from "@/components/champion-portrait";
 import { TeamMetaPanel, MatchupSettings } from "@/components/team-meta";
 import { ModeratorInvite } from "@/components/moderator-invite";
 import { MemberApprovals, TeamPeople } from "@/components/member-approvals";
-import { AccountSettings, profileQuery } from "@/components/account-settings";
+import { AccountSettings } from "@/components/account-settings";
+import { profileQuery } from "@/lib/profile-cloud";
+import { readPlayerProfile } from "@/lib/player-profile";
 import { TeamPlayerRankings, playerRankingsQuery } from "@/components/team-player-rankings";
 import { metaQuery, matchupsQuery } from "@/lib/team-meta-cloud";
 
@@ -70,6 +74,9 @@ import {
 } from "@/lib/scrims-cloud";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
+import { readSelectedTeam } from "@/lib/team-lobby";
+import { DEMO_AUTH_KEY } from "@/lib/demo-auth";
+import { DemoModeratorPreview } from "@/components/demo-moderator-preview";
 
 const TABS = [
   { id: "register", label: "+ Registrar Scrim" },
@@ -80,14 +87,25 @@ const TABS = [
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
-const TITLE = "Scrim Database — LoL / Wild Rift";
+const TITLE = "Scrims — LoL / Wild Rift";
 const DESCRIPTION =
   "Registre scrims de LoL e Wild Rift e veja picks, bans, aparição, taxa de ban e os campeões que mais causam derrotas.";
 
 export const Route = createFileRoute("/_authenticated/")({
-  validateSearch: (search: Record<string, unknown>): { tab?: TabId; metaQuery?: string; metaLane?: string; q?: string } => {
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { tab?: TabId; metaQuery?: string; metaLane?: string; q?: string } => {
     const tab = TABS.find((t) => t.id === search["tab"])?.id;
-    return { ...(typeof search["q"] === "string" && search["q"] ? { q: search["q"] } : {}), ...(tab && tab !== "register" ? { tab } : {}), ...(typeof search["metaQuery"] === "string" && search["metaQuery"] ? { metaQuery: search["metaQuery"] } : {}), ...(typeof search["metaLane"] === "string" && search["metaLane"] ? { metaLane: search["metaLane"] } : {}) };
+    return {
+      ...(typeof search["q"] === "string" && search["q"] ? { q: search["q"] } : {}),
+      ...(tab && tab !== "register" ? { tab } : {}),
+      ...(typeof search["metaQuery"] === "string" && search["metaQuery"]
+        ? { metaQuery: search["metaQuery"] }
+        : {}),
+      ...(typeof search["metaLane"] === "string" && search["metaLane"]
+        ? { metaLane: search["metaLane"] }
+        : {}),
+    };
   },
   head: () => ({
     meta: [
@@ -100,7 +118,18 @@ export const Route = createFileRoute("/_authenticated/")({
     ],
   }),
   loader: async ({ context }) => {
-    await Promise.all([context.queryClient.ensureQueryData(scrimsQuery), context.queryClient.ensureQueryData(metaQuery), context.queryClient.ensureQueryData(matchupsQuery)]);
+    if (
+      import.meta.env.DEV &&
+      typeof window !== "undefined" &&
+      window.localStorage.getItem(DEMO_AUTH_KEY) === "true"
+    ) {
+      return;
+    }
+    await Promise.all([
+      context.queryClient.ensureQueryData(scrimsQuery),
+      context.queryClient.ensureQueryData(metaQuery),
+      context.queryClient.ensureQueryData(matchupsQuery),
+    ]);
   },
   pendingComponent: () => (
     <div className="p-8 text-center text-muted-foreground">Carregando suas scrims…</div>
@@ -109,8 +138,19 @@ export const Route = createFileRoute("/_authenticated/")({
   notFoundComponent: () => (
     <div className="p-8 text-center text-muted-foreground">Página não encontrada.</div>
   ),
-  component: Index,
+  component: IndexEntry,
 });
+
+function IndexEntry() {
+  if (
+    import.meta.env.DEV &&
+    typeof window !== "undefined" &&
+    window.localStorage.getItem(DEMO_AUTH_KEY) === "true"
+  ) {
+    return <DemoModeratorPreview />;
+  }
+  return <Index />;
+}
 
 function LoadError({ reset }: ErrorComponentProps) {
   const router = useRouter();
@@ -212,6 +252,8 @@ function Index() {
   const navigate = Route.useNavigate();
 
   const { user, isModerator } = Route.useRouteContext();
+  const selectedTeam = readSelectedTeam(user.id);
+  const [playerPool, setPlayerPool] = useState(() => readPlayerProfile(user.id).championPool);
   const tab = isModerator
     ? (requestedTab ?? "register")
     : requestedTab && requestedTab !== "register"
@@ -228,7 +270,16 @@ function Index() {
   const readDraft = useServerFn(readScrimDraft);
   const [readingGame, setReadingGame] = useState<number | null>(null);
   const [date, setDate] = useState(todayLocal);
-  const setQuery = (q: string) => { void navigate({ to: ".", replace: true, search: (previous) => { const { q: _old, ...rest } = previous; return { ...rest, ...(q ? { q } : {}) }; } }); };
+  const setQuery = (q: string) => {
+    void navigate({
+      to: ".",
+      replace: true,
+      search: (previous) => {
+        const { q: _old, ...rest } = previous;
+        return { ...rest, ...(q ? { q } : {}) };
+      },
+    });
+  };
   const { data: accountNick } = useQuery(profileQuery(user.id));
   const [toDelete, setToDelete] = useState<Scrim | null>(null);
   // Scrims registered on this device before accounts existed, waiting to be sent to the account.
@@ -244,7 +295,13 @@ function Index() {
     }
   }, []);
 
-  const refresh = async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: scrimsQuery.queryKey }), queryClient.invalidateQueries({ queryKey: metaQuery.queryKey }), queryClient.invalidateQueries({ queryKey: playerRankingsQuery.queryKey })]); };
+  const refresh = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: scrimsQuery.queryKey }),
+      queryClient.invalidateQueries({ queryKey: metaQuery.queryKey }),
+      queryClient.invalidateQueries({ queryKey: playerRankingsQuery.queryKey }),
+    ]);
+  };
   const saveFailed = () =>
     toast.error("Não foi possível salvar. Verifique a conexão e tente de novo.");
 
@@ -337,11 +394,36 @@ function Index() {
   }, [stats, query]);
 
   const problems = useMemo(
-    () => stats.filter((c) => c.enemyGames > 0 && c.name.toLowerCase().includes(query.trim().toLowerCase())).sort((a, b) => b.enemyLosses - a.enemyLosses),
+    () =>
+      stats
+        .filter(
+          (c) => c.enemyGames > 0 && c.name.toLowerCase().includes(query.trim().toLowerCase()),
+        )
+        .sort((a, b) => b.enemyLosses - a.enemyLosses),
     [stats, query],
   );
 
-  const blocks = useMemo(() => groupSeries(scrims.filter((s) => [s.opponent, s.date, s.notes, ...s.ourPicks, ...s.enemyPicks, ...s.ourBans, ...s.enemyBans, ...(s.playerNicks ?? [])].join(" ").toLowerCase().includes(query.trim().toLowerCase()))), [scrims, query]);
+  const blocks = useMemo(
+    () =>
+      groupSeries(
+        scrims.filter((s) =>
+          [
+            s.opponent,
+            s.date,
+            s.notes,
+            ...s.ourPicks,
+            ...s.enemyPicks,
+            ...s.ourBans,
+            ...s.enemyBans,
+            ...(s.playerNicks ?? []),
+          ]
+            .join(" ")
+            .toLowerCase()
+            .includes(query.trim().toLowerCase()),
+        ),
+      ),
+    [scrims, query],
+  );
   const { data: bansSince = BANS_SINCE_DEFAULT } = useQuery(bansSinceQuery);
   const bansSinceMutation = useMutation({
     mutationFn: saveBansSince,
@@ -361,11 +443,34 @@ function Index() {
   });
 
   const setGame = <K extends keyof GameForm>(index: number, key: K, value: GameForm[K]) =>
-    setGames((list) => list.map((g, i) => {
-      if (i !== index) return g;
-      if (key === "reviewed") return { ...g, [key]:value };
-      return { ...g, [key]:value, ...(key === "playerStats" ? { nicks: normalizePlayerStats(value).map((row) => row.nick).join(", ") } : {}), revision:g.revision+1, ...(g.file ? { reviewed:false } : {}), ...(key === "side" && g.file ? { nicks:"", playerStats:emptyPlayerStats(), warnings:["O lado mudou. Leia a foto novamente ou confira todos os campos antes de confirmar."] } : {}) };
-    }));
+    setGames((list) =>
+      list.map((g, i) => {
+        if (i !== index) return g;
+        if (key === "reviewed") return { ...g, [key]: value };
+        return {
+          ...g,
+          [key]: value,
+          ...(key === "playerStats"
+            ? {
+                nicks: normalizePlayerStats(value)
+                  .map((row) => row.nick)
+                  .join(", "),
+              }
+            : {}),
+          revision: g.revision + 1,
+          ...(g.file ? { reviewed: false } : {}),
+          ...(key === "side" && g.file
+            ? {
+                nicks: "",
+                playerStats: emptyPlayerStats(),
+                warnings: [
+                  "O lado mudou. Leia a foto novamente ou confira todos os campos antes de confirmar.",
+                ],
+              }
+            : {}),
+        };
+      }),
+    );
 
   const setGameCount = (n: number) =>
     setGames((list) => Array.from({ length: n }, (_, i) => list[i] ?? emptyGame));
@@ -387,7 +492,19 @@ function Index() {
       return;
     }
     setGames((list) =>
-      list.map((g, i) => (i === index ? { ...g, file, nicks: "", playerStats:emptyPlayerStats(), reviewed: !file, revision:g.revision+1, warnings:[] } : g)),
+      list.map((g, i) =>
+        i === index
+          ? {
+              ...g,
+              file,
+              nicks: "",
+              playerStats: emptyPlayerStats(),
+              reviewed: !file,
+              revision: g.revision + 1,
+              warnings: [],
+            }
+          : g,
+      ),
     );
   }
 
@@ -404,18 +521,51 @@ function Index() {
         reader.onerror = reject;
         reader.readAsDataURL(file);
       });
-      const result = mode === "draft" ? await readDraft({ data:{image,side:source.side} }) : await readNicks({ data:{image,side:source.side} });
-      if (result.error) { toast.error(result.error); return; }
+      const result =
+        mode === "draft"
+          ? await readDraft({ data: { image, side: source.side } })
+          : await readNicks({ data: { image, side: source.side } });
+      if (result.error) {
+        toast.error(result.error);
+        return;
+      }
       setGames((list) =>
         list.map((g, i) =>
-          i === index && g.file === file && canApplyPhotoReading(source,g)
+          i === index && g.file === file && canApplyPhotoReading(source, g)
             ? "draft" in result && result.draft
-              ? { ...g, ourPicks:mergeReadPicks(g.ourPicks,result.draft.ourPicks), enemyPicks:mergeReadPicks(g.enemyPicks,result.draft.enemyPicks), playerStats:emptyPlayerStats().map((row,index) => result.draft?.playerStats[index] ?? row), ourBans:result.draft.ourBans.join(", "), enemyBans:result.draft.enemyBans.join(", "), nicks:result.draft.nicks.join(", "), warnings:result.draft.warnings, reviewed:false, revision:g.revision+1 }
-              : "nicks" in result ? { ...g, nicks:result.nicks.join(", "), playerStats:emptyPlayerStats().map((row,index) => ({ ...row, nick:result.nicks[index] ?? "" })), warnings:result.warnings, reviewed:false, revision:g.revision+1 } : g
+              ? {
+                  ...g,
+                  ourPicks: mergeReadPicks(g.ourPicks, result.draft.ourPicks),
+                  enemyPicks: mergeReadPicks(g.enemyPicks, result.draft.enemyPicks),
+                  playerStats: emptyPlayerStats().map(
+                    (row, index) => result.draft?.playerStats[index] ?? row,
+                  ),
+                  ourBans: result.draft.ourBans.join(", "),
+                  enemyBans: result.draft.enemyBans.join(", "),
+                  nicks: result.draft.nicks.join(", "),
+                  warnings: result.draft.warnings,
+                  reviewed: false,
+                  revision: g.revision + 1,
+                }
+              : "nicks" in result
+                ? {
+                    ...g,
+                    nicks: result.nicks.join(", "),
+                    playerStats: emptyPlayerStats().map((row, index) => ({
+                      ...row,
+                      nick: result.nicks[index] ?? "",
+                    })),
+                    warnings: result.warnings,
+                    reviewed: false,
+                    revision: g.revision + 1,
+                  }
+                : g
             : g,
         ),
       );
-      toast.info("Leitura concluída. Confira e confirme o draft e os nicks antes de salvar. Se você mudou os campos durante a leitura, eles foram preservados.");
+      toast.info(
+        "Leitura concluída. Confira e confirme o draft e os nicks antes de salvar. Se você mudou os campos durante a leitura, eles foram preservados.",
+      );
     } catch {
       toast.error("Não foi possível ler a imagem. Você pode preencher o draft e os nicks à mão.");
     } finally {
@@ -428,9 +578,14 @@ function Index() {
     const seriesId = games.length > 1 ? crypto.randomUUID() : null;
     const list: { scrim: Omit<Scrim, "id">; file: File | null }[] = [];
     for (const [i, g] of games.entries()) {
-      if (hasDuplicatePlayers(g.playerStats)) { toast.error(`Confira os nicks do Jogo ${i + 1}: o mesmo jogador aparece mais de uma vez.`); return; }
+      if (hasDuplicatePlayers(g.playerStats)) {
+        toast.error(`Confira os nicks do Jogo ${i + 1}: o mesmo jogador aparece mais de uma vez.`);
+        return;
+      }
       if (!canSaveNicks(readingGame !== null, g.reviewed)) {
-        toast.error(`Confira e confirme o draft e os nicks da FPP do Jogo ${i + 1} antes de salvar.`);
+        toast.error(
+          `Confira e confirme o draft e os nicks da FPP do Jogo ${i + 1} antes de salvar.`,
+        );
         return;
       }
       const ourPicks = parsePickSlots(g.ourPicks);
@@ -502,53 +657,148 @@ function Index() {
         <header className="mb-5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border pb-3.5">
           <div className="min-w-0">
             <h1 className="text-2xl font-bold">
-              <span className="text-side-blue">SCRIM</span> DATABASE
+              <span className="text-side-blue">SCRIMS</span>
             </h1>
-            <p className="text-[0.8rem] font-bold tracking-wide text-warn">{TEAM_NAME}</p>
+            <p className="text-[0.8rem] font-bold tracking-wide text-warn">{selectedTeam.name}</p>
             <small className="text-[0.8rem] text-muted-foreground">
               Picks, Bans, Aparição, Taxa de Ban e Contra-Problemas
             </small>
           </div>
           <TeamMenu
             email={accountNick ?? "Conta conectada"}
-            role={isModerator ? "Moderador" : "Membro — somente leitura"}
-            items={TABS.filter((t) => isModerator || t.id !== "register").map((t) => ({ ...t, active: tab === t.id }))}
-            onNavigate={(id) => { const selected = TABS.find((t) => t.id === id); if (selected) navigate({ to: ".", search: selected.id === "register" ? {} : { tab: selected.id } }); }}
+            teamName={selectedTeam.name}
+            teamTag={selectedTeam.tag}
+            playerPool={playerPool}
+            role={
+              selectedTeam.role === "Capitão / Moderador"
+                ? selectedTeam.role
+                : isModerator
+                  ? "Moderador"
+                  : "Membro — somente leitura"
+            }
+            items={[
+              { id: "lobby", label: "Times & Canais", active: false },
+              ...TABS.filter((t) => isModerator || t.id !== "register").map((t) => ({
+                ...t,
+                active: tab === t.id,
+              })),
+            ]}
+            onNavigate={(id) => {
+              if (id === "lobby") {
+                void navigate({ to: "/lobby", replace: false });
+                return;
+              }
+              const selected = TABS.find((t) => t.id === id);
+              if (selected)
+                navigate({
+                  to: ".",
+                  search: selected.id === "register" ? {} : { tab: selected.id },
+                });
+            }}
             onSignOut={signOut}
+            accountAction={
+              <AccountSettings
+                userId={user.id}
+                email={user.email}
+                teamName={selectedTeam.name}
+                teamTag={selectedTeam.tag}
+                onChangeTeam={() => void navigate({ to: "/lobby" })}
+                onPlayerPoolSaved={setPlayerPool}
+              />
+            }
           >
-            <p className="text-xs text-muted-foreground">Time: {TEAM_NAME} · Picks por posição · Bans opcionais</p>
-            <AccountSettings userId={user.id} email={user.email} />
-            <TeamPlayerRankings />
+            <details className="overflow-hidden rounded-lg border border-border bg-background">
+              <summary className="cursor-pointer px-3 py-3 text-sm font-semibold hover:bg-card-hover">
+                Canais do projeto
+              </summary>
+              <div className="border-t border-border p-3">
+                <TeamChannels nick={accountNick ?? "Jogador"} compact />
+              </div>
+            </details>
+
+            <details className="overflow-hidden rounded-lg border border-border bg-background">
+              <summary className="cursor-pointer px-3 py-3 text-sm font-semibold hover:bg-card-hover">
+                Aparência e cores
+              </summary>
+              <div className="border-t border-border p-3">
+                <SiteColorSettings />
+              </div>
+            </details>
+
+            <details className="overflow-hidden rounded-lg border border-border bg-background">
+              <summary className="cursor-pointer px-3 py-3 text-sm font-semibold hover:bg-card-hover">
+                Estatísticas e jogadores
+              </summary>
+              <div className="grid gap-3 border-t border-border p-3">
+                <TeamPlayerRankings />
+              </div>
+            </details>
+
             {isModerator ? (
               <>
-                <label className={labelCls}>
-                  Início do registro de bans
-                  <input type="date" value={bansSince} onChange={(e) => e.target.value && bansSinceMutation.mutate(e.target.value)} className={fieldCls} />
-                </label>
-                <MatchupSettings />
-                <MemberApprovals />
-                <TeamPeople />
-                <ModeratorInvite isModerator />
-                <button type="button" className={secondaryBtn} onClick={exportData}>
-                  Exportar JSON
-                </button>
-                <button
-                  type="button"
-                  className={secondaryBtn}
-                  onClick={() => fileRef.current?.click()}
-                >
-                  Importar JSON
-                </button>
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept=".json,application/json"
-                  className="hidden"
-                  aria-label="Arquivo de backup"
-                  onChange={importData}
-                />
+                <details className="overflow-hidden rounded-lg border border-border bg-background">
+                  <summary className="cursor-pointer px-3 py-3 text-sm font-semibold hover:bg-card-hover">
+                    Configurações do time
+                  </summary>
+                  <div className="grid gap-3 border-t border-border p-3">
+                    <p className="text-xs text-muted-foreground">
+                      Picks por posição · Bans opcionais
+                    </p>
+                    <label className={labelCls}>
+                      Início do registro de bans
+                      <input
+                        type="date"
+                        value={bansSince}
+                        onChange={(e) => e.target.value && bansSinceMutation.mutate(e.target.value)}
+                        className={fieldCls}
+                      />
+                    </label>
+                    <MatchupSettings />
+                  </div>
+                </details>
+
+                <details className="overflow-hidden rounded-lg border border-border bg-background">
+                  <summary className="cursor-pointer px-3 py-3 text-sm font-semibold hover:bg-card-hover">
+                    Moderação e membros
+                  </summary>
+                  <div className="grid gap-3 border-t border-border p-3">
+                    <MemberApprovals />
+                    <TeamPeople />
+                    <ModeratorInvite isModerator />
+                  </div>
+                </details>
+
+                <details className="overflow-hidden rounded-lg border border-border bg-background">
+                  <summary className="cursor-pointer px-3 py-3 text-sm font-semibold hover:bg-card-hover">
+                    Backup das scrims
+                  </summary>
+                  <div className="grid gap-2 border-t border-border p-3">
+                    <button type="button" className={secondaryBtn} onClick={exportData}>
+                      Exportar JSON
+                    </button>
+                    <button
+                      type="button"
+                      className={secondaryBtn}
+                      onClick={() => fileRef.current?.click()}
+                    >
+                      Importar JSON
+                    </button>
+                    <input
+                      ref={fileRef}
+                      type="file"
+                      accept=".json,application/json"
+                      className="hidden"
+                      aria-label="Arquivo de backup"
+                      onChange={importData}
+                    />
+                  </div>
+                </details>
               </>
-            ) : <p className="text-xs text-muted-foreground">Sua conta pode consultar as scrims. Alterações são feitas pelo moderador.</p>}
+            ) : (
+              <div className="rounded-lg border border-border bg-background p-3 text-xs text-muted-foreground">
+                Sua conta pode consultar as scrims. Alterações são feitas pelo moderador.
+              </div>
+            )}
           </TeamMenu>
         </header>
 
@@ -680,8 +930,8 @@ function Index() {
               </div>
 
               <p className="mb-3 text-[0.78rem] text-muted-foreground">
-                Picks: um campeão por posição, sem vírgulas. Bans continuam opcionais e
-                separados por vírgula (ex.: Gwen, Hecarim, Lulu).
+                Picks: um campeão por posição, sem vírgulas. Bans continuam opcionais e separados
+                por vírgula (ex.: Gwen, Hecarim, Lulu).
               </p>
 
               {games.map((g, i) => (
@@ -733,8 +983,16 @@ function Index() {
                       </Select>
                     </div>
                   </div>
-                  <DraftPicks title="Nossos Picks" values={g.ourPicks} onChange={(values) => setGame(i, "ourPicks", values)} />
-                  <DraftPicks title="Picks Adversários" values={g.enemyPicks} onChange={(values) => setGame(i, "enemyPicks", values)} />
+                  <DraftPicks
+                    title="Nossos Picks"
+                    values={g.ourPicks}
+                    onChange={(values) => setGame(i, "ourPicks", values)}
+                  />
+                  <DraftPicks
+                    title="Picks Adversários"
+                    values={g.enemyPicks}
+                    onChange={(values) => setGame(i, "enemyPicks", values)}
+                  />
                   <div className={gridCls}>
                     <label className={labelCls}>
                       Nossos Bans (opcional)
@@ -778,7 +1036,11 @@ function Index() {
                       />
                     </label>
                   </div>
-                  <PlayerKda game={i + 1} values={g.playerStats} onChange={(values) => setGame(i, "playerStats", values)} />
+                  <PlayerKda
+                    game={i + 1}
+                    values={g.playerStats}
+                    onChange={(values) => setGame(i, "playerStats", values)}
+                  />
                   {g.file && (
                     <div className="mt-3 rounded-lg border border-border bg-card p-3">
                       <button
@@ -789,11 +1051,27 @@ function Index() {
                       >
                         {readingGame === i ? "Lendo imagem…" : "Preencher draft pela foto"}
                       </button>
-                      <button type="button" disabled={readingGame !== null} className={cn(secondaryBtn,"mt-2 ml-2")} onClick={() => g.file && readImage(i,g.file,"nicks")}>Ler só nicks da FPP</button>
+                      <button
+                        type="button"
+                        disabled={readingGame !== null}
+                        className={cn(secondaryBtn, "mt-2 ml-2")}
+                        onClick={() => g.file && readImage(i, g.file, "nicks")}
+                      >
+                        Ler só nicks da FPP
+                      </button>
                       <p className="my-2 text-xs text-muted-foreground">
-                        Selecione o lado da FPP ({g.side}) antes de ler. A foto preenche os picks, bans, KDA e apenas os nicks desse lado, sem salvar nada. Confira os campos acima, corrija o que precisar e confirme. Campos ilegíveis ficam vazios. A leitura usa IA e consome créditos.
+                        Selecione o lado da FPP ({g.side}) antes de ler. A foto preenche os picks,
+                        bans, KDA e apenas os nicks desse lado, sem salvar nada. Confira os campos
+                        acima, corrija o que precisar e confirme. Campos ilegíveis ficam vazios. A
+                        leitura usa IA e consome créditos.
                       </p>
-                      {g.warnings.length > 0 && <ul className="mb-3 grid gap-1 text-xs text-warn">{g.warnings.map((warning,index) => <li key={index}>{warning}</li>)}</ul>}
+                      {g.warnings.length > 0 && (
+                        <ul className="mb-3 grid gap-1 text-xs text-warn">
+                          {g.warnings.map((warning, index) => (
+                            <li key={index}>{warning}</li>
+                          ))}
+                        </ul>
+                      )}
                       <label className={labelCls}>
                         Nicks da FPP NOVA
                         <input
@@ -804,7 +1082,16 @@ function Index() {
                             setGames((list) =>
                               list.map((item, j) =>
                                 j === i
-                                  ? { ...item, nicks: e.target.value, playerStats:emptyPlayerStats().map((row,index) => ({ ...row, nick:parseNicks(e.target.value)[index] ?? "" })), reviewed: false, revision:item.revision+1 }
+                                  ? {
+                                      ...item,
+                                      nicks: e.target.value,
+                                      playerStats: emptyPlayerStats().map((row, index) => ({
+                                        ...row,
+                                        nick: parseNicks(e.target.value)[index] ?? "",
+                                      })),
+                                      reviewed: false,
+                                      revision: item.revision + 1,
+                                    }
                                   : item,
                               ),
                             )
@@ -817,7 +1104,9 @@ function Index() {
                         className={cn(secondaryBtn, "mt-2")}
                         onClick={() => setGame(i, "reviewed", true)}
                       >
-                        {g.reviewed ? "Draft e nicks confirmados" : "Confirmar draft e nicks da FPP"}
+                        {g.reviewed
+                          ? "Draft e nicks confirmados"
+                          : "Confirmar draft e nicks da FPP"}
                       </button>
                     </div>
                   )}
@@ -848,7 +1137,17 @@ function Index() {
                 onChange={(e) => setQuery(e.target.value)}
                 className={cn(fieldCls, "mb-3 max-w-[320px]")}
               />
-              <details className="mb-3 rounded-lg border border-border p-3 text-xs text-muted-foreground"><summary className="cursor-pointer font-semibold">O que significa o status?</summary><p className="mt-2">PERIGO: perdemos contra esse campeão em 3 ou mais partidas. BAN PRIORITÁRIO: foi banido por qualquer lado em pelo menos metade das scrims. NORMAL: nenhum desses limites foi atingido. É um alerta do histórico, não uma avaliação de força nem uma tier list; poucos jogos e bans antigos ausentes podem distorcer a indicação.</p></details>
+              <details className="mb-3 rounded-lg border border-border p-3 text-xs text-muted-foreground">
+                <summary className="cursor-pointer font-semibold">
+                  O que significa o status?
+                </summary>
+                <p className="mt-2">
+                  PERIGO: perdemos contra esse campeão em 3 ou mais partidas. BAN PRIORITÁRIO: foi
+                  banido por qualquer lado em pelo menos metade das scrims. NORMAL: nenhum desses
+                  limites foi atingido. É um alerta do histórico, não uma avaliação de força nem uma
+                  tier list; poucos jogos e bans antigos ausentes podem distorcer a indicação.
+                </p>
+              </details>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[760px] border-collapse">
                   <thead>
@@ -875,7 +1174,9 @@ function Index() {
                         return (
                           <tr key={c.name} className="group">
                             <td className={tdCls}>
-                              <strong><ChampionLabel name={c.name} /></strong>
+                              <strong>
+                                <ChampionLabel name={c.name} />
+                              </strong>
                             </td>
                             <td className={tdCls}>{c.ourPicks}</td>
                             <td className={tdCls}>
@@ -923,7 +1224,13 @@ function Index() {
 
           {tab === "problems" && (
             <>
-              <input aria-label="Buscar campeão no contra" placeholder="Buscar campeão no contra..." value={query} onChange={(e) => setQuery(e.target.value)} className={cn(fieldCls,"mb-3 max-w-[320px]")} />
+              <input
+                aria-label="Buscar campeão no contra"
+                placeholder="Buscar campeão no contra..."
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className={cn(fieldCls, "mb-3 max-w-[320px]")}
+              />
               <p className="mb-3 text-[0.78rem] text-muted-foreground">
                 Campeões inimigos que mais causaram derrotas (destaque automático a partir de{" "}
                 <strong>{DANGER_LOSSES} derrotas</strong>).
@@ -950,7 +1257,9 @@ function Index() {
                       problems.map((c) => (
                         <tr key={c.name} className="group">
                           <td className={tdCls}>
-                            <strong><ChampionLabel name={c.name} /></strong>
+                            <strong>
+                              <ChampionLabel name={c.name} />
+                            </strong>
                           </td>
                           <td className={tdCls}>{c.enemyGames}</td>
                           <td className={cn(tdCls, "text-side-red")}>
@@ -971,7 +1280,9 @@ function Index() {
                     ) : (
                       <tr>
                         <td colSpan={5} className="px-3 py-7 text-center text-muted-foreground">
-                          {query ? "Nenhum campeão encontrado." : "Nenhum campeão inimigo registrado ainda."}
+                          {query
+                            ? "Nenhum campeão encontrado."
+                            : "Nenhum campeão inimigo registrado ainda."}
                         </td>
                       </tr>
                     )}
@@ -981,7 +1292,15 @@ function Index() {
             </>
           )}
 
-          {tab === "history" && <input aria-label="Buscar no histórico" placeholder="Buscar adversário, campeão, nick ou data..." value={query} onChange={(e) => setQuery(e.target.value)} className={cn(fieldCls,"mb-3")} />}
+          {tab === "history" && (
+            <input
+              aria-label="Buscar no histórico"
+              placeholder="Buscar adversário, campeão, nick ou data..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className={cn(fieldCls, "mb-3")}
+            />
+          )}
           {tab === "history" &&
             (blocks.length ? (
               blocks.map((b) => {
@@ -1059,7 +1378,17 @@ function Index() {
                             Jogadores: {s.playerNicks.join(", ")}
                           </p>
                         )}
-                        {!!s.playerStats?.length && <div className="mt-2 grid gap-1 rounded-lg border border-border p-2 text-sm"><strong>KDA da FPP</strong>{s.playerStats.map((row,index) => <p key={index}>{row.nick}: {row.kills ?? "—"} / {row.deaths ?? "—"} / {row.assists ?? "—"}</p>)}</div>}
+                        {!!s.playerStats?.length && (
+                          <div className="mt-2 grid gap-1 rounded-lg border border-border p-2 text-sm">
+                            <strong>KDA da FPP</strong>
+                            {s.playerStats.map((row, index) => (
+                              <p key={index}>
+                                {row.nick}: {row.kills ?? "—"} / {row.deaths ?? "—"} /{" "}
+                                {row.assists ?? "—"}
+                              </p>
+                            ))}
+                          </div>
+                        )}
                         {s.notes && (
                           <p className="mt-2 text-[0.84rem] break-words text-muted-foreground">
                             Obs: {s.notes}
@@ -1090,7 +1419,9 @@ function Index() {
               })
             ) : (
               <div className="px-3 py-7 text-center text-muted-foreground">
-                {query ? "Nenhuma scrim encontrada para essa pesquisa." : "Nenhuma scrim registrada."}
+                {query
+                  ? "Nenhuma scrim encontrada para essa pesquisa."
+                  : "Nenhuma scrim registrada."}
               </div>
             ))}
         </section>
@@ -1134,7 +1465,18 @@ function DraftBox({ rows }: { rows: [string, string[]][] }) {
           <strong className="mb-[3px] block text-[0.76rem] uppercase text-muted-foreground">
             {label}
           </strong>
-          <div className="flex flex-wrap gap-2">{list.length ? list.map((name, index) => <span key={`${name}-${index}`} className="rounded-lg border border-border bg-background px-2 py-1"><ChampionLabel name={name} /></span>) : "-"}</div>
+          <div className="flex flex-wrap gap-2">
+            {list.length
+              ? list.map((name, index) => (
+                  <span
+                    key={`${name}-${index}`}
+                    className="rounded-lg border border-border bg-background px-2 py-1"
+                  >
+                    <ChampionLabel name={name} />
+                  </span>
+                ))
+              : "-"}
+          </div>
         </div>
       ))}
     </div>
