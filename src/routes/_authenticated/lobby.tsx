@@ -6,6 +6,14 @@ import { DEMO_AUTH_KEY, DEMO_USER_ID } from "@/lib/demo-auth";
 import type { Team } from "@/lib/team-lobby";
 
 export const Route = createFileRoute("/_authenticated/lobby")({
+  head: () => ({ meta: [
+    { title: "Entrada do time — FPP NOVA" },
+    { name: "description", content: "Escolha seu time e acompanhe as scrims da FPP NOVA." },
+    { property: "og:title", content: "Entrada do time — FPP NOVA" },
+    { property: "og:description", content: "Escolha seu time e acompanhe as scrims da FPP NOVA." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: LobbyPage,
 });
 
@@ -38,7 +46,7 @@ function LobbyPage() {
       nick={isDemo ? "Mod teste" : (nick ?? "Usuário")}
       onEnterTeam={enterTeam}
       demoMode={isDemo}
-      onSignOut={isDemo ? signOutDemo : undefined}
+      {...(isDemo ? { onSignOut: signOutDemo } : {})}
     />
   );
 }

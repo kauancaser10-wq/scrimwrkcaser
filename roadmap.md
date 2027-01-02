@@ -28,3 +28,10 @@
 - [ ] Login por nick ou e-mail na mesma conta, sem senha no código.
 - [ ] Evitar recarregar a conta ao voltar para a aba.
 - [ ] Pesquisa em estatísticas, contra e histórico; explicar os status.
+
+## Separação e gestão de times
+- [ ] Guardar times e elenco na nuvem, com gestão pelo responsável.
+- [ ] Adicionar, editar e excluir jogadores sem apagar estatísticas antigas.
+- [ ] Separar histórico, estatísticas, Meta, KDA, bans e imagens pelo time selecionado.
+- [ ] Manter todas as partidas antigas vinculadas à FPP NOVA.
+- [ ] Validar acesso de cada time e troca entre dois times no navegador.

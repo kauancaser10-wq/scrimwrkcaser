@@ -106,6 +106,7 @@ export type Database = {
           result: string
           series_id: string | null
           side: string
+          team_id: string
           user_id: string
         }
         ComputedFields: never
@@ -127,6 +128,7 @@ export type Database = {
           result?: string
           series_id?: string | null
           side?: string
+          team_id?: string
           user_id?: string
         }
         Update: {
@@ -147,9 +149,18 @@ export type Database = {
           result?: string
           series_id?: string | null
           side?: string
+          team_id?: string
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "scrims_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       team_access_requests: {
         Row: {
@@ -173,6 +184,96 @@ export type Database = {
         }
         Relationships: []
       }
+      team_matchups: {
+        Row: {
+          bad_against: string[]
+          champion_key: string
+          good_against: string[]
+          team_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          bad_against?: string[]
+          champion_key: string
+          good_against?: string[]
+          team_id: string
+        }
+        Update: {
+          bad_against?: string[]
+          champion_key?: string
+          good_against?: string[]
+          team_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_matchups_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      team_members: {
+        Row: {
+          role: string
+          team_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          role: string
+          team_id: string
+          user_id: string
+        }
+        Update: {
+          role?: string
+          team_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_members_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      team_roster: {
+        Row: {
+          created_at: string
+          id: string
+          lane: string
+          nick: string
+          team_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          lane?: string
+          nick: string
+          team_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          lane?: string
+          nick?: string
+          team_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_roster_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       team_settings: {
         Row: {
           bans_since: string
@@ -186,6 +287,34 @@ export type Database = {
         Update: {
           bans_since?: string
           owner_id?: string
+        }
+        Relationships: []
+      }
+      teams: {
+        Row: {
+          bans_since: string
+          created_at: string
+          id: string
+          name: string
+          owner_id: string
+          tag: string
+        }
+        ComputedFields: never
+        Insert: {
+          bans_since?: string
+          created_at?: string
+          id?: string
+          name: string
+          owner_id: string
+          tag: string
+        }
+        Update: {
+          bans_since?: string
+          created_at?: string
+          id?: string
+          name?: string
+          owner_id?: string
+          tag?: string
         }
         Relationships: []
       }
@@ -216,6 +345,12 @@ export type Database = {
       approve_team_member: {
         Args: { request_user_id: string }
         Returns: boolean
+      }
+      can_manage_team: { Args: { target_team_id: string }; Returns: boolean }
+      can_read_team: { Args: { target_team_id: string }; Returns: boolean }
+      create_team: {
+        Args: { local_id?: string; team_name: string; team_tag: string }
+        Returns: string
       }
       enter_team_as_member: {
         Args: Record<PropertyKey, never>
@@ -260,6 +395,20 @@ export type Database = {
           total_games: number
         }[]
       }
+      team_meta_stats_for_team: {
+        Args: { target_team_id: string }
+        Returns: {
+          champion_key: string
+          champion_name: string
+          enemy_games: number
+          enemy_losses: number
+          games_appeared: number
+          games_banned: number
+          our_picks: number
+          our_wins: number
+          total_games: number
+        }[]
+      }
       team_people_page: {
         Args: { page_offset?: number; pending_only?: boolean }
         Returns: {
@@ -271,6 +420,18 @@ export type Database = {
       }
       team_player_rankings: {
         Args: Record<PropertyKey, never>
+        Returns: {
+          assists: number
+          deaths: number
+          games: number
+          kda: number
+          kills: number
+          nick: string
+          wins: number
+        }[]
+      }
+      team_player_rankings_for_team: {
+        Args: { target_team_id: string }
         Returns: {
           assists: number
           deaths: number

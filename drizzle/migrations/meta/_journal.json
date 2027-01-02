@@ -99,6 +99,13 @@
       "when": 1798603932930,
       "tag": "0013_profile_signup_and_stats_validation",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798848322832,
+      "tag": "0014_isolated_teams_and_roster",
+      "breakpoints": true
     }
   ]
 }
